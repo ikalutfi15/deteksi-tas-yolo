@@ -2,6 +2,7 @@ import csv
 import math
 import os
 import string
+import threading
 import time
 from collections import Counter
 from datetime import datetime, timedelta
@@ -16,8 +17,8 @@ SOURCE = "video_uji16.mp4"    # 0 = webcam, atau path video / URL RTSP
 # --- Model ---
 MODEL_PATH = "yolov8n.pt"     # model untuk ORANG (dilacak setiap frame)
 BAG_MODEL_PATH = "yolov8s.pt" # model untuk TAS. Lebih besar = lebih peka. Boleh diisi sama dengan MODEL_PATH
-IMGSZ = 640                   # ukuran gambar untuk orang
-BAG_IMGSZ = 640               # ukuran gambar untuk tas. Naikkan ke 960 bila tas kecil/jauh sering terlewat (lebih lambat)
+IMGSZ = 480                   # ukuran gambar untuk orang
+BAG_IMGSZ = 480               # ukuran gambar untuk tas. Naikkan ke 960 bila tas kecil/jauh sering terlewat (lebih lambat)
 BAG_EVERY = 2                 # deteksi tas setiap N frame (tas bergerak pelan; naikkan bila terlalu lambat)
 
 # --- Ambang keyakinan ---
@@ -344,12 +345,10 @@ class PersonMemory:
         n_before = len(self.relinks)
         visible, used, fresh = [], set(), set()
 
-        # Bersihkan pemetaan raw_id yang tidak muncul di frame ini
         active_raw = {raw for raw, _ in dets}
         for stale_raw in [r for r in self.raw2sid if r not in active_raw]:
             del self.raw2sid[stale_raw]
 
-        # Buang deteksi ganda pada dets mentah terlebih dahulu
         unique_dets = []
         for raw, box in dets:
             if any(box_iou(box, kb) >= DUP_IOU for _, kb in unique_dets):
@@ -358,8 +357,6 @@ class PersonMemory:
 
         claimed_indices = set()
 
-        # Tahap 0 (Prioritas Kunci ID): Pasangkan seluruh kandidat (locked_sid, det_idx)
-        # terbaik terlebih dahulu agar ID terkunci (P01, P02, ...) tetap menempel pada orangnya.
         if LOCK_PERSON_ID and self.locked_sids:
             candidates = []
             for sid in sorted(self.locked_sids):
@@ -387,8 +384,6 @@ class PersonMemory:
                 self.raw2sid[raw] = sid
                 visible.append((sid, box))
 
-        # Tahap 1: Pasangkan sisa deteksi yang raw_id-nya sudah dipetakan ke sid yang belum dipakai
-        # dan belum pernah dikunci ke orang lain.
         pending = []
         for i, (raw, box) in enumerate(unique_dets):
             if i in claimed_indices:
@@ -403,7 +398,6 @@ class PersonMemory:
                     del self.raw2sid[raw]
                 pending.append((raw, box))
 
-        # Tahap 2: penyambungan opsional bila RELINK_S > 0
         pairs = []
         if RELINK_S > 0:
             for pi, (raw, box) in enumerate(pending):
@@ -422,7 +416,6 @@ class PersonMemory:
             used.add(sid)
             self.relinks.append((t, pending[pi][0], sid, dist, elapsed))
 
-        # Tahap 3: orang baru selalu mendapat ID baru berurutan yang tidak dipakai ulang
         reids, new_ids = [], []
         for pi, (raw, box) in enumerate(pending):
             if pi in assigned:
@@ -452,7 +445,6 @@ class PersonMemory:
             visible.append((sid, box))
         self.tent.expire(t)
 
-        # Perbarui ingatan & kunci ID sepanjang sesi
         fw = frame.shape[1] if frame is not None else None
         for sid, box in visible:
             occluded = any(covered_frac(box, other) >= OCC_OVERLAP
@@ -600,9 +592,9 @@ def associate_bags(S, dets, persons, t):
     return seen
 
 
-def write_report(S, t_end, alasan):
-    os.makedirs(REPORT_DIR, exist_ok=True)
-    base = os.path.join(REPORT_DIR, f"rekap_{S.clock0.strftime('%Y%m%d_%H%M%S')}_sesi{S.number}")
+def write_report(S, t_end, alasan, report_dir=REPORT_DIR, source=SOURCE):
+    os.makedirs(report_dir, exist_ok=True)
+    base = os.path.join(report_dir, f"rekap_{S.clock0.strftime('%Y%m%d_%H%M%S')}_sesi{S.number}")
     fmt = lambda tt: S.clock(tt).strftime("%Y-%m-%d %H:%M:%S")
 
     with open(base + ".csv", "w", newline="", encoding="utf-8") as f:
@@ -628,7 +620,7 @@ def write_report(S, t_end, alasan):
     dur = int(max(t_end - S.t0, 0))
     lines = [
         f"REKAP SESI {S.number}",
-        f"Sumber       : {SOURCE}",
+        f"Sumber       : {source}",
         f"Periode      : {fmt(S.t0)} s.d. {fmt(t_end)} (durasi {dur // 3600}j {dur % 3600 // 60}m {dur % 60}d)",
         f"Sesi berakhir: {alasan}",
         "",
@@ -655,7 +647,7 @@ def fmt_durasi(detik):
     return f"{detik / 3600:g} jam" if detik >= 3600 else f"{detik:g} detik"
 
 
-def make_tracker_cfg(buffer_frames):
+def make_tracker_cfg(buffer_frames, out_path="bytetrack_kampus.yaml"):
     try:
         import yaml
         import ultralytics
@@ -664,11 +656,13 @@ def make_tracker_cfg(buffer_frames):
         with open(src, encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
         cfg["track_buffer"] = max(int(buffer_frames), 1)
-        out = "bytetrack_kampus.yaml"
-        with open(out, "w", encoding="utf-8") as f:
+        out_dir = os.path.dirname(out_path)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as f:
             yaml.safe_dump(cfg, f, sort_keys=False)
-        print(f"Tracker: {out} (track_buffer={cfg['track_buffer']} frame)")
-        return out
+        print(f"Tracker: {out_path} (track_buffer={cfg['track_buffer']} frame)")
+        return out_path
     except Exception as e:
         print(f"Peringatan: gagal membuat konfigurasi tracker ({e}); memakai bytetrack.yaml bawaan.")
         return "bytetrack.yaml"
@@ -739,21 +733,24 @@ def update_bag(bag, persons, t, dt, ghosts=()):
         bag.review = None
 
 
-def review_flagged(S, decision, t):
+def review_flagged(S, decision, t, log_path=LOG_PATH):
     n = 0
     for b in S.bags.values():
         if b.state in ("SUSPICIOUS", "ABANDONED") and b.review is None:
             b.review = decision
             S.bag_rec[b.key]["review"] = "alarm_palsu" if decision == "FALSE_ALARM" else "ditangani"
             S.counts[decision] += 1
-            log_event(t, b, "KEPUTUSAN_" + decision)
+            log_event(t, b, "KEPUTUSAN_" + decision, log_path=log_path)
             n += 1
     return n
 
 
-def log_event(t, bag, event):
-    new = not os.path.exists(LOG_PATH)
-    with open(LOG_PATH, "a", newline="", encoding="utf-8") as f:
+def log_event(t, bag, event, log_path=LOG_PATH):
+    log_dir = os.path.dirname(log_path)
+    if log_dir:
+        os.makedirs(log_dir, exist_ok=True)
+    new = not os.path.exists(log_path)
+    with open(log_path, "a", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         if new:
             w.writerow(["waktu_video_s", "id_tas", "jenis", "kejadian",
@@ -763,31 +760,34 @@ def log_event(t, bag, event):
                     round(bag.unatt_t, 1), round(bag.aband_t, 1)])
 
 
-def _log_identitas(row):
-    new = not os.path.exists(LOG_ID_PATH)
-    with open(LOG_ID_PATH, "a", newline="", encoding="utf-8") as f:
+def _log_identitas(row, log_id_path=LOG_ID_PATH):
+    log_dir = os.path.dirname(log_id_path)
+    if log_dir:
+        os.makedirs(log_dir, exist_ok=True)
+    new = not os.path.exists(log_id_path)
+    with open(log_id_path, "a", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         if new:
             w.writerow(["waktu_video_s", "id_mentah", "id_stabil", "tindakan", "keterangan"])
         w.writerow(row)
 
 
-def log_relink(ev):
+def log_relink(ev, log_id_path=LOG_ID_PATH):
     t, raw, sid, dist, elapsed = ev
     _log_identitas([round(t, 1), raw, sid, "disambung",
-                    f"hilang {elapsed:.1f}s; selisih posisi {dist:.0f}px"])
+                    f"hilang {elapsed:.1f}s; selisih posisi {dist:.0f}px"], log_id_path=log_id_path)
 
 
-def log_reid(ev):
+def log_reid(ev, log_id_path=LOG_ID_PATH):
     t, raw, sid, score, elapsed = ev
     _log_identitas([round(t, 1), raw, sid, "dikenali_ulang",
-                    f"hilang {elapsed:.0f}s; kemiripan warna {score:.3f}"])
+                    f"hilang {elapsed:.0f}s; kemiripan warna {score:.3f}"], log_id_path=log_id_path)
 
 
-def log_new_id(ev):
+def log_new_id(ev, log_id_path=LOG_ID_PATH):
     t, raw, sid, reasons = ev
     _log_identitas([round(t, 1), raw, sid, "orang_baru",
-                    "; ".join(f"P{c:02d}: {why}" for c, why in reasons)])
+                    "; ".join(f"P{c:02d}: {why}" for c, why in reasons)], log_id_path=log_id_path)
 
 
 def draw_tag(img, x, y, text, bg, below=False):
@@ -836,6 +836,235 @@ def draw_bag(img, bag):
         if bag.review == "CONFIRMED":
             text += " [ditangani]"
     draw_tag(img, x1, y2, text, scolor, below=True)
+
+
+class DetectionService:
+    """Runner latar belakang untuk menghubungkan logika deteksi tas & spatial latching ke web Flask."""
+
+    def __init__(self, source=SOURCE, base_dir="."):
+        self.source = source
+        self.base_dir = os.path.abspath(base_dir)
+        self.lock = threading.Lock()
+        self.running = False
+        self.thread = None
+
+        self.latest_jpeg = None
+        self.session = None
+        self.last_t = None
+        self.counts = {s: 0 for s in STATES}
+        self.active_bags = []
+        self.recent_alerts = []
+        self.pending_decisions = []  # antrean keputusan dari web: (bag_code, decision)
+
+    def start(self):
+        with self.lock:
+            if self.running:
+                return
+            self.running = True
+        self.thread = threading.Thread(target=self._run_loop, daemon=True)
+        self.thread.start()
+
+    def stop(self):
+        with self.lock:
+            self.running = False
+
+    def submit_review(self, bag_code, decision):
+        """Dipanggil oleh endpoint web saat petugas menekan tombol Konfirmasi / Alarm Palsu."""
+        if decision not in ("FALSE_ALARM", "CONFIRMED"):
+            return False
+        with self.lock:
+            self.pending_decisions.append((bag_code, decision))
+        return True
+
+    def get_snapshot_state(self):
+        with self.lock:
+            return {
+                "running": self.running,
+                "counts": dict(self.counts),
+                "bags": list(self.active_bags),
+                "alerts": list(self.recent_alerts[-10:]),
+            }
+
+    def get_frame(self):
+        with self.lock:
+            return self.latest_jpeg
+
+    def _resolve_path(self, rel_or_abs):
+        if isinstance(rel_or_abs, str) and not rel_or_abs.lower().startswith(("rtsp", "http")) and not os.path.isabs(rel_or_abs):
+            return os.path.join(self.base_dir, rel_or_abs)
+        return rel_or_abs
+
+    def _run_loop(self):
+        save_dir = os.path.join(self.base_dir, SAVE_DIR)
+        report_dir = os.path.join(self.base_dir, REPORT_DIR)
+        log_path = os.path.join(self.base_dir, LOG_PATH)
+        log_id_path = os.path.join(self.base_dir, LOG_ID_PATH)
+        tracker_out = os.path.join(self.base_dir, "bytetrack_kampus.yaml")
+
+        os.makedirs(save_dir, exist_ok=True)
+        os.makedirs(report_dir, exist_ok=True)
+
+        person_model = YOLO(self._resolve_path(MODEL_PATH))
+        bag_model = YOLO(self._resolve_path(BAG_MODEL_PATH))
+
+        src = self._resolve_path(self.source)
+        cap = cv2.VideoCapture(src)
+        if not cap.isOpened():
+            with self.lock:
+                self.running = False
+            return
+
+        is_file = isinstance(src, str) and not src.lower().startswith(("rtsp", "http"))
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        if not fps or fps <= 0:
+            fps = 25.0
+
+        conf_person_min = min(CONF_PERSON, CONF_PERSON_TRACKED)
+        tracker_cfg = make_tracker_cfg(round(TRACK_BUFFER_S * fps), out_path=tracker_out)
+
+        S, frame_idx, last_t = None, 0, None
+
+        try:
+            while True:
+                with self.lock:
+                    if not self.running:
+                        break
+                    decisions = list(self.pending_decisions)
+                    self.pending_decisions.clear()
+
+                ok, frame = cap.read()
+                if not ok:
+                    if is_file:
+                        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                        frame_idx = 0
+                        S = None
+                        continue
+                    break
+
+                t = frame_idx / fps if is_file else time.time()
+                n_frame = frame_idx
+                frame_idx += 1
+
+                if S is None:
+                    S = Session(t, fps, 1)
+                elif t - S.t0 >= SESSION_S:
+                    write_report(S, t, f"batas {fmt_durasi(SESSION_S)} tercapai", report_dir=report_dir, source=self.source)
+                    S = Session(t, fps, S.number + 1)
+
+                last_t = t
+
+                for b_code, dec in decisions:
+                    for b in S.bags.values():
+                        if (b_code == "ALL" or b.code == b_code) and b.state in ("SUSPICIOUS", "ABANDONED") and b.review is None:
+                            b.review = dec
+                            S.bag_rec[b.key]["review"] = "alarm_palsu" if dec == "FALSE_ALARM" else "ditangani"
+                            S.counts[dec] += 1
+                            log_event(t, b, "KEPUTUSAN_" + dec, log_path=log_path)
+
+                r = person_model.track(
+                    frame, persist=True, tracker=tracker_cfg,
+                    classes=[PERSON_CLASS], conf=conf_person_min,
+                    imgsz=IMGSZ, verbose=False,
+                )[0]
+
+                person_dets = []
+                if r.boxes is not None and r.boxes.id is not None:
+                    for box, tid, cf in zip(r.boxes.xyxy.cpu().numpy(),
+                                            r.boxes.id.cpu().numpy().astype(int),
+                                            r.boxes.conf.cpu().numpy()):
+                        thr = CONF_PERSON_TRACKED if S.pm.known(int(tid)) else CONF_PERSON
+                        if cf >= thr:
+                            person_dets.append((int(tid), box))
+
+                persons, ghost_persons, relink_ev, reid_ev, new_ev = S.pm.resolve(person_dets, t, frame)
+                for ev in relink_ev:
+                    log_relink(ev, log_id_path=log_id_path)
+                for ev in reid_ev:
+                    log_reid(ev, log_id_path=log_id_path)
+                for ev in new_ev:
+                    log_new_id(ev, log_id_path=log_id_path)
+
+                if n_frame % BAG_EVERY == 0:
+                    seen = associate_bags(S, detect_bags(bag_model, frame), persons, t)
+                    for key in seen:
+                        b = S.bags[key]
+                        bdt = min(max(t - b.last_upd, 0.0), 1.0)
+                        b.last_upd = t
+                        update_bag(b, persons, t, bdt, ghost_persons)
+                        rec = S.bag_rec[key]
+                        rec["last_t"] = t
+                        rec["seen_s"] += bdt
+                        rec["max_state"] = max(rec["max_state"], STATE_RANK[b.state])
+                        if b.state != b.logged_state:
+                            if not (b.logged_state is None and b.state == "ATTENDED"):
+                                log_event(t, b, b.state, log_path=log_path)
+                            b.logged_state = b.state
+
+                for key in [k for k, b in S.bags.items() if t - b.last_seen > BAG_MEMORY_S]:
+                    del S.bags[key]
+
+                out = frame.copy()
+                visible = [b for b in S.bags.values() if t - b.last_seen <= GHOST_DRAW]
+                for pid, pbox in persons:
+                    draw_person(out, pbox, f"PERSON P{pid:02d}")
+
+                counts = {s: 0 for s in STATES}
+                bag_list = []
+                new_alerts = []
+
+                for bag in visible:
+                    draw_bag(out, bag)
+                    if bag.review != "FALSE_ALARM":
+                        counts[bag.state] += 1
+                    if bag.state == "ABANDONED" and bag.review is None and not bag.alerted:
+                        bag.alerted = True
+                        new_alerts.append(bag)
+
+                    durasi = bag.aband_t if bag.state == "ABANDONED" else bag.unatt_t
+                    bag_list.append({
+                        "code": bag.code,
+                        "label": bag.label,
+                        "state": bag.state,
+                        "state_label": STATES[bag.state][0],
+                        "duration_s": round(durasi, 1),
+                        "distance_m": None if bag.d_guard is None else round(bag.d_guard, 2),
+                        "person_id": None if bag.link_pid is None else f"P{bag.link_pid:02d}",
+                        "review": bag.review,
+                    })
+
+                alert_records = []
+                for bag in new_alerts:
+                    S.bag_rec[bag.key]["alert"] = True
+                    S.counts["ALERT"] += 1
+                    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                    fname = f"tas_{bag.code}_{stamp}.jpg"
+                    cv2.imwrite(os.path.join(save_dir, fname), out)
+                    alert_records.append({
+                        "code": bag.code,
+                        "label": bag.label,
+                        "timestamp": stamp,
+                        "image": fname,
+                    })
+
+                ok_jpg, buf = cv2.imencode(".jpg", out)
+                with self.lock:
+                    self.session = S
+                    self.last_t = last_t
+                    self.counts = counts
+                    self.active_bags = bag_list
+                    if alert_records:
+                        self.recent_alerts.extend(alert_records)
+                    if ok_jpg:
+                        self.latest_jpeg = buf.tobytes()
+
+                    
+        finally:
+            cap.release()
+            with self.lock:
+                self.running = False
+            if S is not None:
+                write_report(S, last_t if last_t is not None else S.t0,
+                             "service dihentikan", report_dir=report_dir, source=self.source)
 
 
 def main():
