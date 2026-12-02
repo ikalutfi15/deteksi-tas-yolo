@@ -35,6 +35,7 @@
 
     {% include 'sidebar.html' %}
 
+    <main class="flex-1 min-w-0">
         <!-- Isi Riwayat Kejadian -->
         <div class="p-6 lg:p-8 space-y-5 max-w-7xl w-full mx-auto">
 
@@ -46,6 +47,11 @@
                         <span class="w-1.5 h-1.5 rounded-full bg-brand-primary"></span>
                         Log Deteksi AI
                     </span>
+                    {% if waktu_sekarang is defined and waktu_sekarang %}
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-600 shadow-sm">
+                        {{ waktu_sekarang }}
+                    </span>
+                    {% endif %}
                 </div>
 
                 <div class="flex items-center gap-2">
@@ -72,8 +78,8 @@
                             <input type="text"
                                    id="filterDate"
                                    name="tanggal"
-                                   value="03 Nov 2026"
-                                   placeholder="Contoh: 03 Nov 2026"
+                                   value="{{ waktu_sekarang[:11] if waktu_sekarang is defined and waktu_sekarang else '' }}"
+                                   placeholder="Kosongkan atau ketik tanggal"
                                    class="w-full px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-700 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 transition">
                         </div>
 
@@ -83,14 +89,14 @@
                             <select id="filterCamera"
                                     name="kamera"
                                     class="w-full px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-700 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 transition">
-                                <option value="">Semua Kamera</option>
-                                <option value="Kamera 01" selected>Kamera 01</option>
+                                <option value="" selected>Semua Kamera</option>
+                                <option value="Kamera 01">Kamera 01</option>
                                 <option value="Kamera 02">Kamera 02</option>
                                 <option value="Kamera 03">Kamera 03</option>
                             </select>
                         </div>
 
-                        <!-- Filter Status (Baru, Selesai, Alarm palsu) -->
+                        <!-- Filter Status -->
                         <div>
                             <label for="filterStatus" class="block text-xs font-semibold text-slate-600 mb-1.5">Status</label>
                             <select id="filterStatus"
@@ -98,6 +104,7 @@
                                     class="w-full px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-700 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 transition">
                                 <option value="">Semua Status</option>
                                 <option value="Baru">Baru</option>
+                                <option value="Sedang ditangani">Sedang ditangani</option>
                                 <option value="Selesai">Selesai</option>
                                 <option value="Alarm palsu">Alarm palsu</option>
                             </select>
@@ -139,81 +146,66 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-sm">
-                            <tr class="history-row hover:bg-slate-50/70 transition" data-date="03 Nov 2026" data-camera="Kamera 01" data-status="Baru">
-                                <td class="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap">03 Nov 12:41</td>
-                                <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">Kamera 01</td>
-                                <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">Kantin</td>
-                                <td class="py-3.5 px-4 font-medium text-brand-alertText whitespace-nowrap tabular-nums">01:12</td>
-                                <td class="py-3.5 px-4 whitespace-nowrap">
-                                    <span class="inline-flex items-center gap-1.5 bg-brand-alertBg border border-brand-alertBorder text-brand-alertText px-3 py-1 rounded-full text-xs font-medium">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>
-                                        Baru
-                                    </span>
-                                </td>
-                                <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                                    <a href="/detail-kejadian" class="inline-block px-3 py-1 rounded-md border border-slate-200 text-xs font-semibold text-brand-primary hover:bg-slate-50 transition">
-                                        Detail
-                                    </a>
-                                </td>
-                            </tr>
-
-                            <tr class="history-row hover:bg-slate-50/70 transition" data-date="03 Nov 2026" data-camera="Kamera 01" data-status="Selesai">
-                                <td class="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap">03 Nov 10:15</td>
-                                <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">Kamera 01</td>
-                                <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">Kantin</td>
-                                <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap tabular-nums">00:48</td>
-                                <td class="py-3.5 px-4 whitespace-nowrap">
-                                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-brand-primary/10 text-brand-primary">
-                                        Selesai
-                                    </span>
-                                </td>
-                                <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                                    <a href="/detail-kejadian" class="inline-block px-3 py-1 rounded-md border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition">
-                                        Detail
-                                    </a>
-                                </td>
-                            </tr>
-
-                            <tr class="history-row hover:bg-slate-50/70 transition" data-date="03 Nov 2026" data-camera="Kamera 01" data-status="Alarm palsu">
-                                <td class="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap">03 Nov 08:50</td>
-                                <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">Kamera 01</td>
-                                <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">Kantin</td>
-                                <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap tabular-nums">00:35</td>
-                                <td class="py-3.5 px-4 whitespace-nowrap">
-                                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-slate-100 border border-slate-200 text-slate-600">
-                                        Alarm palsu
-                                    </span>
-                                </td>
-                                <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                                    <a href="/detail-kejadian" class="inline-block px-3 py-1 rounded-md border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition">
-                                        Detail
-                                    </a>
-                                </td>
-                            </tr>
-
-                            <tr class="history-row hover:bg-slate-50/70 transition" data-date="02 Nov 2026" data-camera="Kamera 01" data-status="Selesai">
-                                <td class="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap">02 Nov 15:20</td>
-                                <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">Kamera 01</td>
-                                <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">Kantin</td>
-                                <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap tabular-nums">02:05</td>
-                                <td class="py-3.5 px-4 whitespace-nowrap">
-                                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-brand-primary/10 text-brand-primary">
-                                        Selesai
-                                    </span>
-                                </td>
-                                <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                                    <a href="/detail-kejadian" class="inline-block px-3 py-1 rounded-md border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition">
-                                        Detail
-                                    </a>
-                                </td>
-                            </tr>
+                            {% if logs is defined and logs %}
+                                {% for row in logs %}
+                                {% set status_raw = row.get('kejadian') or 'Baru' %}
+                                {% set waktu_row = row.get('waktu_tampil') or (waktu_sekarang if waktu_sekarang is defined else '-') %}
+                                {% set dur_3m = row.get('terpisah_3m_s') %}
+                                {% set dur_2m = row.get('terpisah_2m_s') %}
+                                <tr class="history-row hover:bg-slate-50/70 transition"
+                                    data-date="{{ waktu_row }}"
+                                    data-camera="Kamera 01"
+                                    data-status="{{ status_raw }}">
+                                    <td class="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap">{{ waktu_row }}</td>
+                                    <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">Kamera 01</td>
+                                    <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">Kantin</td>
+                                    <td class="py-3.5 px-4 font-medium {% if 'ABANDONED' in status_raw or 'Baru' in status_raw %}text-brand-alertText{% else %}text-slate-600{% endif %} whitespace-nowrap tabular-nums">
+                                        {% if dur_3m and dur_3m not in ['-', '0', '0.0'] %}
+                                            {{ dur_3m }}s
+                                        {% elif dur_2m and dur_2m not in ['-', '0', '0.0'] %}
+                                            {{ dur_2m }}s
+                                        {% else %}
+                                            00:00
+                                        {% endif %}
+                                    </td>
+                                    <td class="py-3.5 px-4 whitespace-nowrap">
+                                        {% if 'Alarm palsu' in status_raw or 'FALSE_ALARM' in status_raw %}
+                                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-slate-100 border border-slate-200 text-slate-600">
+                                                Alarm palsu
+                                            </span>
+                                        {% elif 'ditangani' in status_raw or 'CONFIRMED' in status_raw or 'Selesai' in status_raw %}
+                                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-brand-primary/10 text-brand-primary">
+                                                {{ status_raw }}
+                                            </span>
+                                        {% else %}
+                                            <span class="inline-flex items-center gap-1.5 bg-brand-alertBg border border-brand-alertBorder text-brand-alertText px-3 py-1 rounded-full text-xs font-medium">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>
+                                                {{ status_raw }}
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                                        <a href="{{ url_for('detail_kejadian', id_tas=row.get('id_tas', '')) }}"
+                                           class="inline-block px-3 py-1 rounded-md border border-slate-200 text-xs font-semibold text-brand-primary hover:bg-slate-50 transition">
+                                            Detail
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            {% else %}
+                                <tr>
+                                    <td colspan="6" class="py-6 px-4 text-center text-slate-500">
+                                        Belum ada data riwayat kejadian tersimpan. Silakan jalankan pemantauan atau klik tindakan pada halaman Detail Kejadian.
+                                    </td>
+                                </tr>
+                            {% endif %}
                         </tbody>
                     </table>
                 </div>
 
                 <!-- Ringkasan Jumlah Data -->
                 <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                    <span id="summaryText">Menampilkan 4 dari 4 kejadian</span>
+                    <span id="summaryText">Menampilkan {{ logs|length if logs is defined else 0 }} dari {{ logs|length if logs is defined else 0 }} kejadian</span>
                 </div>
 
             </div>
@@ -229,9 +221,9 @@
         const summaryText = document.getElementById('summaryText');
 
         function applyFilters() {
-            const qDate = filterDate.value.trim().toLowerCase();
-            const qCamera = filterCamera.value.trim().toLowerCase();
-            const qStatus = filterStatus.value.trim().toLowerCase();
+            const qDate = (filterDate.value || '').trim().toLowerCase();
+            const qCamera = (filterCamera.value || '').trim().toLowerCase();
+            const qStatus = (filterStatus.value || '').trim().toLowerCase();
 
             let visibleCount = 0;
             rows.forEach(row => {
@@ -241,7 +233,7 @@
 
                 const matchDate = !qDate || rDate.includes(qDate);
                 const matchCamera = !qCamera || rCamera === qCamera;
-                const matchStatus = !qStatus || rStatus === qStatus;
+                const matchStatus = !qStatus || rStatus.includes(qStatus);
 
                 if (matchDate && matchCamera && matchStatus) {
                     row.style.display = '';
