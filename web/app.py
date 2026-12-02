@@ -46,6 +46,16 @@ def load_user(user_id):
     return db.session.get(User, int(user_id))
 
 
+class IncidentReview(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    bag_code = db.Column(db.String(50), index=True, nullable=False)
+    decision = db.Column(db.String(30), nullable=False)       # CONFIRMED, RESOLVED, FALSE_ALARM
+    status_label = db.Column(db.String(50), nullable=False)   # Sedang ditangani, Selesai, Alarm palsu
+    catatan = db.Column(db.Text, nullable=True)
+    petugas = db.Column(db.String(100), nullable=True)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now, nullable=False)
+
+
 with app.app_context():
     os.makedirs(os.path.join(WEB_DIR, 'instance'), exist_ok=True)
     db.create_all()
@@ -59,18 +69,65 @@ def format_waktu_asli():
     return datetime.now().strftime("%d %b %Y %H:%M")
 
 
+def normalize_bag_code(code):
+    val = (code or "").strip()
+    if len(val) > 1 and val[0].upper() == "L" and val[1:2].isdigit():
+        return val[1:]
+    return val
+
+
+def get_latest_reviews_by_bag():
+    reviews = IncidentReview.query.order_by(IncidentReview.id.desc()).all()
+    latest = {}
+    for rev in reviews:
+        norm = normalize_bag_code(rev.bag_code)
+        if norm and norm not in latest:
+            latest[norm] = rev
+    return latest
+
+
 def read_event_logs():
     log_file = os.path.join(ROOT_DIR, LOG_PATH)
     if not os.path.exists(log_file):
         return []
+
+    latest_reviews = get_latest_reviews_by_bag()
     rows = []
     with open(log_file, encoding='utf-8') as f:
         reader = csv.DictReader(f)
         for idx, row in enumerate(reader, start=1):
-            row['no'] = idx
-            if not row.get('waktu_tampil'):
-                row['waktu_tampil'] = format_waktu_asli()
-            rows.append(row)
+            clean_row = {k: (v.strip() if isinstance(v, str) else v) for k, v in row.items() if k}
+            raw_code = clean_row.get('id_tas', '')
+            norm_code = normalize_bag_code(raw_code)
+            clean_row['no'] = idx
+            clean_row['id_tas_raw'] = raw_code
+            clean_row['id_tas'] = norm_code
+
+            try:
+                detik_video = float(clean_row.get('waktu_video_s') or 0)
+                menit = int(detik_video // 60)
+                sisa_detik = int(detik_video % 60)
+                clean_row['waktu_tampil'] = f"Detik ke-{int(detik_video)} ({menit:02d}:{sisa_detik:02d})"
+            except (ValueError, TypeError):
+                clean_row['waktu_tampil'] = clean_row.get('waktu_tampil') or format_waktu_asli()
+
+            rev = latest_reviews.get(norm_code)
+            if rev:
+                clean_row['review_decision'] = rev.decision
+                clean_row['review_status_label'] = rev.status_label
+                clean_row['review_catatan'] = rev.catatan or ''
+                clean_row['review_petugas'] = rev.petugas or ''
+                clean_row['review_waktu'] = rev.updated_at.strftime("%d %b %Y %H:%M")
+                clean_row['status_tampil'] = rev.status_label
+            else:
+                clean_row['review_decision'] = ''
+                clean_row['review_status_label'] = ''
+                clean_row['review_catatan'] = ''
+                clean_row['review_petugas'] = ''
+                clean_row['review_waktu'] = ''
+                clean_row['status_tampil'] = clean_row.get('kejadian') or 'Baru'
+
+            rows.append(clean_row)
     return list(reversed(rows))
 
 
@@ -145,16 +202,31 @@ def riwayat():
 @app.route('/riwayat/detail')
 @login_required
 def detail_kejadian():
-    bag_code = request.args.get('id_tas', '')
-    logs = [r for r in read_event_logs() if not bag_code or r.get('id_tas') == bag_code]
+    raw_bag_code = request.args.get('id_tas', '')
+    bag_code = normalize_bag_code(raw_bag_code)
+    all_logs = read_event_logs()
+    logs = [r for r in all_logs if not bag_code or normalize_bag_code(r.get('id_tas', '')) == bag_code]
+
     save_path = os.path.join(ROOT_DIR, SAVE_DIR)
     images = []
     if os.path.exists(save_path):
+        target_token = f"tas_{bag_code}_" if bag_code else ""
         images = sorted(
-            [f for f in os.listdir(save_path) if f.endswith('.jpg') and (not bag_code or bag_code in f)],
+            [
+                f for f in os.listdir(save_path)
+                if f.lower().endswith('.jpg') and (not target_token or target_token in f)
+            ],
             reverse=True
         )
+
     latest_log = logs[0] if logs else {}
+    latest_review = (
+        IncidentReview.query.filter_by(bag_code=bag_code)
+        .order_by(IncidentReview.id.desc())
+        .first()
+        if bag_code else None
+    )
+
     return render_template(
         'detail_kejadian.html',
         user=current_user,
@@ -162,6 +234,7 @@ def detail_kejadian():
         logs=logs,
         images=images,
         latest_log=latest_log,
+        latest_review=latest_review,
         waktu_sekarang=format_waktu_asli()
     )
 
@@ -191,9 +264,9 @@ def api_status():
 @login_required
 def api_review():
     data = request.get_json(silent=True) or request.form
-    bag_code = data.get('bag_code', 'ALL')
-    decision = data.get('decision', '').upper()
-    catatan = data.get('catatan', '').strip()
+    bag_code = normalize_bag_code(data.get('bag_code', 'ALL')) or 'ALL'
+    decision = (data.get('decision') or '').strip().upper()
+    catatan = (data.get('catatan') or '').strip()
 
     status_map = {
         'CONFIRMED': 'Sedang ditangani',
@@ -208,62 +281,28 @@ def api_review():
     elif decision == 'FALSE_ALARM':
         detector.submit_review(bag_code, 'FALSE_ALARM')
 
-    log_file = os.path.join(ROOT_DIR, LOG_PATH)
-    os.makedirs(os.path.dirname(log_file), exist_ok=True)
     label_status = status_map[decision]
-    waktu_klik = format_waktu_asli()
+    review_entry = IncidentReview(
+        bag_code=bag_code,
+        decision=decision,
+        status_label=label_status,
+        catatan=catatan,
+        petugas=current_user.username if current_user.is_authenticated else 'system',
+    )
+    db.session.add(review_entry)
+    db.session.commit()
 
-    fieldnames = [
-        "waktu_video_s", "id_tas", "jenis", "kejadian",
-        "jarak_penjaga_m", "terpisah_2m_s", "terpisah_3m_s",
-        "waktu_tampil", "catatan"
-    ]
-
-    existing_rows = []
-    if os.path.exists(log_file):
-        with open(log_file, encoding='utf-8') as f:
-            reader = csv.DictReader(f)
-            for r in reader:
-                existing_rows.append({col: r.get(col, "") for col in fieldnames})
-
-    updated = False
-    # Jika diselesaikan (RESOLVED), cari baris 'Sedang ditangani' terakhir yang cocok lalu ubah jadi 'Selesai'
-    if decision == 'RESOLVED':
-        for r in reversed(existing_rows):
-            same_bag = (r.get("id_tas") == bag_code) or (bag_code in ("ALL", "01(A)", ""))
-            if same_bag and r.get("kejadian") == "Sedang ditangani":
-                r["kejadian"] = "Selesai"
-                r["waktu_tampil"] = waktu_klik
-                if catatan:
-                    r["catatan"] = catatan
-                updated = True
-                break
-
-    if not updated:
-        existing_rows.append({
-            "waktu_video_s": "-",
-            "id_tas": bag_code,
-            "jenis": "bag",
-            "kejadian": label_status,
-            "jarak_penjaga_m": "-",
-            "terpisah_2m_s": "-",
-            "terpisah_3m_s": "-",
-            "waktu_tampil": waktu_klik,
-            "catatan": catatan,
-        })
-
-    with open(log_file, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(existing_rows)
+    waktu_klik = review_entry.updated_at.strftime("%d %b %Y %H:%M")
 
     return jsonify({
         "ok": True,
+        "id": review_entry.id,
         "bag_code": bag_code,
         "decision": decision,
         "status_label": label_status,
+        "catatan": catatan,
+        "petugas": review_entry.petugas,
         "waktu": waktu_klik,
-        "updated": updated
     })
 
 
