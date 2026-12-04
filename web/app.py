@@ -12,6 +12,8 @@ from flask_login import (
     LoginManager, UserMixin, login_user,
     login_required, logout_user, current_user
 )
+import numpy as np
+from flask.json.provider import DefaultJSONProvider
 
 WEB_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.abspath(os.path.join(WEB_DIR, ".."))
@@ -27,8 +29,6 @@ app.config['SECRET_KEY'] = 'kunci-rahasia-skripsi-ta'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(WEB_DIR, 'instance', 'database.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-import numpy as np
-from flask.json.provider import DefaultJSONProvider
 
 class NumpyJSONProvider(DefaultJSONProvider):
     def default(self, obj):
@@ -39,6 +39,7 @@ class NumpyJSONProvider(DefaultJSONProvider):
         if isinstance(obj, np.ndarray):
             return obj.tolist()
         return super().default(obj)
+
 
 app.json = NumpyJSONProvider(app)
 
@@ -64,6 +65,24 @@ detector_cam2 = DetectionService(
 DETECTORS = {
     1: detector_cam1,
     2: detector_cam2,
+}
+
+# Pelacak akumulasi deteksi orang & tas sepanjang kamera menyala per tanggal
+DAILY_RECAP = {
+    "date": datetime.now().strftime("%Y-%m-%d"),
+    "person_total": 0,
+    "bag_total": 0,
+    "last_cam1_person": 0,
+    "last_cam1_bag": 0,
+    "last_cam2_person": 0,
+    "last_cam2_bag": 0,
+}
+
+SESSION_CASES = {
+    "date": datetime.now().strftime("%Y-%m-%d"),
+    "cases": {},       # key unik: f"{cam_num}:{bag_code}" -> dict info kasus ABANDONED
+    "order": [],       # urutan kemunculan kasus (terbaru di depan saat dibalik)
+    "hourly": {h: 0 for h in [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]},
 }
 
 
@@ -94,8 +113,51 @@ def ensure_detectors_started():
         if t is None or not t.is_alive():
             det.start()
 
+
 def format_waktu_asli():
     return datetime.now().strftime("%d %b %Y %H:%M")
+
+
+def _update_daily_recap(cam1_raw, cam2_raw):
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    if DAILY_RECAP["date"] != today_str:
+        DAILY_RECAP.update({
+            "date": today_str,
+            "person_total": 0,
+            "bag_total": 0,
+            "last_cam1_person": 0,
+            "last_cam1_bag": 0,
+            "last_cam2_person": 0,
+            "last_cam2_bag": 0,
+        })
+
+    c1_p = int(cam1_raw.get("total_persons_seen") or cam1_raw.get("person_count") or 0)
+    c1_b = int(cam1_raw.get("total_bags_seen") or cam1_raw.get("bag_count") or 0)
+    c2_p = int(cam2_raw.get("total_persons_seen") or cam2_raw.get("person_count") or 0)
+    c2_b = int(cam2_raw.get("total_bags_seen") or cam2_raw.get("bag_count") or 0)
+
+    # Jika DetectionService sudah menyimpan total kumulatif, pakai langsung; jika per-frame, akumulasi kenaikan
+    if "total_persons_seen" in cam1_raw or "total_persons_seen" in cam2_raw:
+        DAILY_RECAP["person_total"] = c1_p + c2_p
+    else:
+        if c1_p > DAILY_RECAP["last_cam1_person"]:
+            DAILY_RECAP["person_total"] += (c1_p - DAILY_RECAP["last_cam1_person"])
+        if c2_p > DAILY_RECAP["last_cam2_person"]:
+            DAILY_RECAP["person_total"] += (c2_p - DAILY_RECAP["last_cam2_person"])
+        DAILY_RECAP["last_cam1_person"] = c1_p
+        DAILY_RECAP["last_cam2_person"] = c2_p
+
+    if "total_bags_seen" in cam1_raw or "total_bags_seen" in cam2_raw:
+        DAILY_RECAP["bag_total"] = c1_b + c2_b
+    else:
+        if c1_b > DAILY_RECAP["last_cam1_bag"]:
+            DAILY_RECAP["bag_total"] += (c1_b - DAILY_RECAP["last_cam1_bag"])
+        if c2_b > DAILY_RECAP["last_cam2_bag"]:
+            DAILY_RECAP["bag_total"] += (c2_b - DAILY_RECAP["last_cam2_bag"])
+        DAILY_RECAP["last_cam1_bag"] = c1_b
+        DAILY_RECAP["last_cam2_bag"] = c2_b
+
+    return DAILY_RECAP["person_total"], DAILY_RECAP["bag_total"]
 
 
 def read_event_logs():
@@ -111,6 +173,28 @@ def read_event_logs():
                 row['waktu_tampil'] = format_waktu_asli()
             rows.append(row)
     return list(reversed(rows))
+
+
+def _normalize_case_status(raw_status):
+    s = (raw_status or "").strip().lower()
+    if s in ("selesai", "resolved", "sudah ditangani"):
+        return "Selesai"
+    if s in ("sedang ditangani", "confirmed", "ditangani"):
+        return "Sedang ditangani"
+    if s in ("alarm palsu", "false_alarm", "false alarm"):
+        return "Alarm palsu"
+    return "Baru"
+
+
+def _extract_jam_wib(waktu_str):
+    if not waktu_str:
+        return None
+    for token in str(waktu_str).split():
+        if ":" in token:
+            parts = token.split(":")
+            if parts[0].isdigit():
+                return int(parts[0])
+    return None
 
 
 def _format_camera_block(cam_num, st):
@@ -182,6 +266,111 @@ def build_live_summary(start_if_needed=False):
         "active_cases": active_cases,
     }
 
+def _sync_session_abandoned_cases(cam1_raw, cam2_raw):
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    if SESSION_CASES["date"] != today_str:
+        SESSION_CASES["date"] = today_str
+        SESSION_CASES["cases"] = {}
+        SESSION_CASES["order"] = []
+        SESSION_CASES["hourly"] = {h: 0 for h in [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]}
+
+    now_full = format_waktu_asli()
+    now_hm = datetime.now().strftime("%H:%M")
+    jam_now = datetime.now().hour
+
+    for cam_num, st in [(1, cam1_raw or {}), (2, cam2_raw or {})]:
+        cam_label = st.get("camera_id", f"Kamera {cam_num:02d}")
+        loc_label = st.get("location", "-")
+        for b in (st.get("bags") or []):
+            state = (b.get("state") or "").upper()
+            bag_code = (b.get("code") or "").strip()
+            if not bag_code or state != "ABANDONED":
+                continue
+
+            case_key = f"{cam_num}:{bag_code}"
+            if case_key not in SESSION_CASES["cases"]:
+                dur_s = int(b.get("duration_s") or 0)
+                SESSION_CASES["cases"][case_key] = {
+                    "case_key": case_key,
+                    "cam_num": cam_num,
+                    "camera_id": b.get("camera_id", cam_label),
+                    "location": b.get("location", loc_label),
+                    "id_tas": bag_code,
+                    "waktu_tampil": now_full,
+                    "jam_menit": (b.get("abandoned_clock") or now_hm)[:5],
+                    "duration_s": dur_s,
+                    "status": "Baru",   # Baru | Sedang ditangani | Selesai | Alarm palsu
+                    "catatan": "",
+                }
+                SESSION_CASES["order"].append(case_key)
+                if jam_now in SESSION_CASES["hourly"]:
+                    SESSION_CASES["hourly"][jam_now] += 1
+            else:
+                # Perbarui durasi & waktu selama kasus masih aktif/belum selesai
+                if SESSION_CASES["cases"][case_key]["status"] in ("Baru", "Sedang ditangani"):
+                    SESSION_CASES["cases"][case_key]["duration_s"] = int(b.get("duration_s") or 0)
+
+def build_dashboard_data(start_if_needed=False):
+    if start_if_needed:
+        ensure_detectors_started()
+
+    cam1_raw = detector_cam1.get_snapshot_state() or {}
+    cam2_raw = detector_cam2.get_snapshot_state() or {}
+    person_today, bag_today = _update_daily_recap(cam1_raw, cam2_raw)
+    _sync_session_abandoned_cases(cam1_raw, cam2_raw)
+
+    total_cameras = len(DETECTORS)
+    online_cameras = 0
+    for det in DETECTORS.values():
+        t = getattr(det, "thread", None)
+        if t is not None and t.is_alive():
+            online_cameras += 1
+
+    ordered_keys = list(reversed(SESSION_CASES["order"]))
+    formatted_logs = [SESSION_CASES["cases"][k] for k in ordered_keys if k in SESSION_CASES["cases"]]
+
+    belum_ditangani = sum(1 for c in formatted_logs if c["status"] == "Baru")
+    sedang_ditangani = sum(1 for c in formatted_logs if c["status"] == "Sedang ditangani")
+    sudah_ditangani = sum(1 for c in formatted_logs if c["status"] == "Selesai")
+    alarm_palsu = sum(1 for c in formatted_logs if c["status"] == "Alarm palsu")
+    total_kejadian_hari_ini = len(formatted_logs)
+
+    # Banner alert merah muncul jika ada kasus ABANDONED berstatus 'Baru' atau 'Sedang ditangani'
+    banner_alert = None
+    unhandled_or_active = [c for c in formatted_logs if c["status"] in ("Baru", "Sedang ditangani")]
+    if unhandled_or_active:
+        top_case = unhandled_or_active[0]
+        dur_s = int(top_case.get("duration_s") or 0)
+        menit = dur_s // 60
+        detik = dur_s % 60
+        banner_alert = {
+            "active": True,
+            "camera_id": top_case["camera_id"],
+            "location": top_case["location"],
+            "bag_code": top_case["id_tas"],
+            "duration_text": f"ditinggal {menit:02d}:{detik:02d} menit",
+            "detail_url": url_for("detail_kejadian", id_tas=top_case["id_tas"]),
+        }
+
+    hours_range = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+
+    return {
+        "waktu_sekarang": format_waktu_asli(),
+        "person_today": person_today,
+        "bag_today": bag_today,
+        "online_cameras": online_cameras,
+        "total_cameras": total_cameras,
+        "kejadian_hari_ini": total_kejadian_hari_ini,
+        "belum_ditangani": belum_ditangani,
+        "sedang_ditangani": sedang_ditangani,
+        "sudah_ditangani": sudah_ditangani,
+        "alarm_palsu": alarm_palsu,
+        "banner_alert": banner_alert,
+        "hourly_labels": [f"{h:02d}" for h in hours_range],
+        "hourly_values": [SESSION_CASES["hourly"].get(h, 0) for h in hours_range],
+        "recent_logs": formatted_logs[:4],
+    }
+
 
 def generate_frames(cam_id=1):
     det = DETECTORS.get(cam_id, detector_cam1)
@@ -212,15 +401,12 @@ def login():
 @app.route('/dashboard')
 @login_required
 def dashboard():
-    ensure_detectors_started()
-    state = detector_cam1.get_snapshot_state()
-    logs = read_event_logs()[:10]
+    dash = build_dashboard_data(start_if_needed=True)
     return render_template(
         'dashboard.html',
         user=current_user,
-        state=state,
-        logs=logs,
-        waktu_sekarang=format_waktu_asli()
+        dash=dash,
+        waktu_sekarang=dash["waktu_sekarang"]
     )
 
 
@@ -322,6 +508,14 @@ def api_live_summary():
     return resp
 
 
+@app.route('/api/dashboard-summary', methods=['GET'])
+@login_required
+def api_dashboard_summary():
+    resp = jsonify(build_dashboard_data(start_if_needed=False))
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return resp
+
+
 @app.route('/api/review', methods=['POST'])
 @login_required
 def api_review():
@@ -349,6 +543,16 @@ def api_review():
     label_status = status_map[decision]
     waktu_klik = format_waktu_asli()
 
+    for case_item in SESSION_CASES["cases"].values():
+        same_bag = (bag_code in ("ALL", "")) or (case_item["id_tas"] == bag_code)
+        if same_bag and case_item["status"] in ("Baru", "Sedang ditangani"):
+            case_item["status"] = label_status
+            case_item["waktu_tampil"] = waktu_klik
+            if catatan:
+                case_item["catatan"] = catatan
+            if bag_code not in ("ALL", ""):
+                break
+                
     fieldnames = [
         "waktu_video_s", "id_tas", "jenis", "kejadian",
         "jarak_penjaga_m", "terpisah_2m_s", "terpisah_3m_s",
@@ -363,16 +567,17 @@ def api_review():
                 existing_rows.append({col: r.get(col, "") for col in fieldnames})
 
     updated = False
-    if decision == 'RESOLVED':
-        for r in reversed(existing_rows):
-            same_bag = (r.get("id_tas") == bag_code) or (bag_code in ("ALL", "01(A)", ""))
-            if same_bag and r.get("kejadian") == "Sedang ditangani":
-                r["kejadian"] = "Selesai"
-                r["waktu_tampil"] = waktu_klik
-                if catatan:
-                    r["catatan"] = catatan
-                updated = True
-                break
+    # Cari log terbaru untuk id_tas terkait yang belum final ('Baru' atau 'Sedang ditangani')
+    for r in reversed(existing_rows):
+        same_bag = (r.get("id_tas") == bag_code) or (bag_code in ("ALL", ""))
+        st_now = _normalize_case_status(r.get("kejadian"))
+        if same_bag and st_now in ("Baru", "Sedang ditangani"):
+            r["kejadian"] = label_status
+            r["waktu_tampil"] = waktu_klik
+            if catatan:
+                r["catatan"] = catatan
+            updated = True
+            break
 
     if not updated:
         existing_rows.append({
