@@ -27,11 +27,44 @@ app.config['SECRET_KEY'] = 'kunci-rahasia-skripsi-ta'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(WEB_DIR, 'instance', 'database.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
+import numpy as np
+from flask.json.provider import DefaultJSONProvider
+
+class NumpyJSONProvider(DefaultJSONProvider):
+    def default(self, obj):
+        if isinstance(obj, np.floating):
+            return float(obj)
+        if isinstance(obj, np.integer):
+            return int(obj)
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+        return super().default(obj)
+
+app.json = NumpyJSONProvider(app)
+
 db = SQLAlchemy(app)
 login_manager = LoginManager(app)
 login_manager.login_view = 'login'
 
-detector = DetectionService(base_dir=ROOT_DIR)
+# Dua kamera: Kamera 01 (video_uji16.mp4) dan Kamera 02 (video_uji2.mp4)
+detector_cam1 = DetectionService(
+    source="video_uji16.mp4",
+    base_dir=ROOT_DIR,
+    camera_id="Kamera 01",
+    location="Kantin Utama",
+    tracker_name="bytetrack_cam1.yaml",
+)
+detector_cam2 = DetectionService(
+    source="video_uji2.mp4",
+    base_dir=ROOT_DIR,
+    camera_id="Kamera 02",
+    location="Perpustakaan Lt. 1",
+    tracker_name="bytetrack_cam2.yaml",
+)
+DETECTORS = {
+    1: detector_cam1,
+    2: detector_cam2,
+}
 
 
 class User(UserMixin, db.Model):
@@ -55,6 +88,12 @@ with app.app_context():
         db.session.commit()
 
 
+def ensure_detectors_started():
+    for det in DETECTORS.values():
+        t = getattr(det, "thread", None)
+        if t is None or not t.is_alive():
+            det.start()
+
 def format_waktu_asli():
     return datetime.now().strftime("%d %b %Y %H:%M")
 
@@ -74,14 +113,87 @@ def read_event_logs():
     return list(reversed(rows))
 
 
-def generate_frames():
-    detector.start()
+def _format_camera_block(cam_num, st):
+    st = st or {}
+    bags = st.get("bags") or []
+    counts = st.get("counts") or {}
+
+    abandoned_active = [
+        b for b in bags
+        if b.get("state") == "ABANDONED" and b.get("review") != "FALSE_ALARM"
+    ]
+    suspicious_active = [
+        b for b in bags
+        if b.get("state") == "SUSPICIOUS" and b.get("review") != "FALSE_ALARM"
+    ]
+    return {
+        "cam_num": cam_num,
+        "camera_id": st.get("camera_id", f"Kamera {cam_num:02d}"),
+        "location": st.get("location", "-"),
+        "source": st.get("source", "-"),
+        "fps": st.get("fps", 0),
+        "person_count": st.get("person_count", 0),
+        "bag_count": st.get("bag_count", 0),
+        "abandoned_count": len(abandoned_active),
+        "suspicious_count": len(suspicious_active),
+        "counts": counts,
+        "bags": bags,
+    }
+
+
+def build_live_summary(start_if_needed=False):
+    if start_if_needed:
+        ensure_detectors_started()
+
+    cam1_raw = detector_cam1.get_snapshot_state() or {}
+    cam2_raw = detector_cam2.get_snapshot_state() or {}
+
+    cam1 = _format_camera_block(1, cam1_raw)
+    cam2 = _format_camera_block(2, cam2_raw)
+
+    active_cases = []
+    for cam_num, st in [(1, cam1_raw), (2, cam2_raw)]:
+        for b in (st.get("bags") or []):
+            state = b.get("state")
+            if state in ("ABANDONED", "SUSPICIOUS") and b.get("review") != "FALSE_ALARM":
+                p_num = b.get("person_num")
+                owner_str = b.get("person_id") or (f"P{int(p_num):02d}" if p_num else "-")
+                active_cases.append({
+                    "cam_num": cam_num,
+                    "camera_id": b.get("camera_id", f"Kamera {cam_num:02d}"),
+                    "location": b.get("location", "-"),
+                    "detected_time": b.get("abandoned_clock") or "-",
+                    "owner_id": owner_str,
+                    "bag_code": b.get("code", "-"),
+                    "duration_s": b.get("duration_s", 0),
+                    "state": state,
+                    "state_label": b.get("state_label", state),
+                    "review": b.get("review"),
+                })
+
+    active_cases.sort(key=lambda x: (0 if x["state"] == "ABANDONED" else 1, -(x["duration_s"] or 0)))
+    total_abandoned = cam1["abandoned_count"] + cam2["abandoned_count"]
+
+    return {
+        "waktu_sekarang": format_waktu_asli(),
+        "total_abandoned": total_abandoned,
+        "cam1": cam1,
+        "cam2": cam2,
+        "active_cases": active_cases,
+    }
+
+
+def generate_frames(cam_id=1):
+    det = DETECTORS.get(cam_id, detector_cam1)
+    t = getattr(det, "thread", None)
+    if t is None or not t.is_alive():
+        det.start()
     while True:
-        frame_bytes = detector.get_frame()
+        frame_bytes = det.get_frame()
         if frame_bytes is not None:
             yield (b'--frame\r\n'
                    b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
-        time.sleep(0.04)
+        time.sleep(0.03)
 
 
 @app.route('/', methods=['GET', 'POST'])
@@ -100,8 +212,8 @@ def login():
 @app.route('/dashboard')
 @login_required
 def dashboard():
-    detector.start()
-    state = detector.get_snapshot_state()
+    ensure_detectors_started()
+    state = detector_cam1.get_snapshot_state()
     logs = read_event_logs()[:10]
     return render_template(
         'dashboard.html',
@@ -115,18 +227,20 @@ def dashboard():
 @app.route('/live-monitoring')
 @login_required
 def live_monitoring():
-    detector.start()
+    summary = build_live_summary(start_if_needed=True)
     return render_template(
         'live_monitoring.html',
         user=current_user,
-        waktu_sekarang=format_waktu_asli()
+        summary=summary,
+        waktu_sekarang=summary["waktu_sekarang"]
     )
 
 
 @app.route('/video_feed')
+@app.route('/video_feed/<int:cam_id>')
 @login_required
-def video_feed():
-    return Response(generate_frames(), mimetype='multipart/x-mixed-replace; boundary=frame')
+def video_feed(cam_id=1):
+    return Response(generate_frames(cam_id), mimetype='multipart/x-mixed-replace; boundary=frame')
 
 
 @app.route('/riwayat')
@@ -166,6 +280,19 @@ def detail_kejadian():
     )
 
 
+@app.route('/kamera')
+@login_required
+def kamera():
+    summary = build_live_summary(start_if_needed=True)
+    return render_template('live_monitoring.html', user=current_user, summary=summary, waktu_sekarang=summary["waktu_sekarang"])
+
+
+@app.route('/pengaturan')
+@login_required
+def pengaturan():
+    return redirect(url_for('dashboard'))
+
+
 @app.route('/kejadian/<path:filename>')
 @login_required
 def serve_kejadian_image(filename):
@@ -182,9 +309,17 @@ def logout():
 @app.route('/api/status', methods=['GET'])
 @login_required
 def api_status():
-    data = detector.get_snapshot_state()
-    data['waktu_sekarang'] = format_waktu_asli()
-    return jsonify(data)
+    resp = jsonify(build_live_summary(start_if_needed=False))
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return resp
+
+
+@app.route('/api/live-summary', methods=['GET'])
+@login_required
+def api_live_summary():
+    resp = jsonify(build_live_summary(start_if_needed=False))
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return resp
 
 
 @app.route('/api/review', methods=['POST'])
@@ -203,10 +338,11 @@ def api_review():
     if decision not in status_map:
         return jsonify({"ok": False, "message": "Keputusan tidak valid"}), 400
 
-    if decision in ('CONFIRMED', 'RESOLVED'):
-        detector.submit_review(bag_code, 'CONFIRMED')
-    elif decision == 'FALSE_ALARM':
-        detector.submit_review(bag_code, 'FALSE_ALARM')
+    for det in DETECTORS.values():
+        if decision in ('CONFIRMED', 'RESOLVED'):
+            det.submit_review(bag_code, 'CONFIRMED')
+        elif decision == 'FALSE_ALARM':
+            det.submit_review(bag_code, 'FALSE_ALARM')
 
     log_file = os.path.join(ROOT_DIR, LOG_PATH)
     os.makedirs(os.path.dirname(log_file), exist_ok=True)
@@ -227,7 +363,6 @@ def api_review():
                 existing_rows.append({col: r.get(col, "") for col in fieldnames})
 
     updated = False
-    # Jika diselesaikan (RESOLVED), cari baris 'Sedang ditangani' terakhir yang cocok lalu ubah jadi 'Selesai'
     if decision == 'RESOLVED':
         for r in reversed(existing_rows):
             same_bag = (r.get("id_tas") == bag_code) or (bag_code in ("ALL", "01(A)", ""))
