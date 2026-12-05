@@ -33,77 +33,118 @@
 
     {% include 'sidebar.html' %}
 
+    {% set code_val = bag_code if bag_code is defined and bag_code else (latest_log.get('id_tas') if latest_log is defined and latest_log and latest_log.get('id_tas') else '01(A)') %}
+    {% set raw_status = (latest_log.get('kejadian') if latest_log is defined and latest_log and latest_log.get('kejadian') else 'Baru') %}
+    {% set cam_label = latest_log.get('kamera') if latest_log is defined and latest_log and latest_log.get('kamera') else ('Kamera 02' if '(B)' in code_val else 'Kamera 01') %}
+    {% set loc_label = latest_log.get('lokasi') if latest_log is defined and latest_log and latest_log.get('lokasi') else ('Perpustakaan Lt. 1' if '02' in cam_label or '(B)' in code_val else 'Kantin Utama') %}
+    {% set time_label = latest_log.get('waktu_tampil') if latest_log is defined and latest_log and latest_log.get('waktu_tampil') else (waktu_sekarang if waktu_sekarang is defined else '') %}
+    {% set note_label = latest_log.get('catatan') if latest_log is defined and latest_log and latest_log.get('catatan') else '' %}
+
     <main class="flex-1 min-w-0">
-        <div class="p-6 lg:p-8 space-y-6 max-w-7xl w-full mx-auto">
+        <div class="w-full px-4 lg:px-6 pt-2 pb-6 space-y-5">
 
             <!-- Header Halaman -->
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3 flex-wrap">
-                    <a href="{{ url_for('riwayat') }}"
-                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-sm">
-                        &larr; Kembali ke Riwayat
+                    <a href="{{ url_for('dashboard') }}"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-xs">
+                        &larr; Kembali ke Dashboard
                     </a>
-                    <h2 class="text-2xl font-bold text-slate-800 tracking-tight">
-                        Detail Kejadian {% if bag_code is defined and bag_code %}({{ bag_code }}){% endif %}
+                    <a href="{{ url_for('riwayat') }}"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition shadow-xs">
+                        Riwayat
+                    </a>
+                    <h2 id="judul-detail" class="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight">
+                        Detail Kejadian ({{ code_val }})
                     </h2>
                 </div>
 
                 <div class="flex items-center gap-2">
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700 shadow-sm">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700 shadow-xs">
                         <span class="w-2 h-2 rounded-full bg-brand-primary"></span>
                         {% if user is defined and user %}
-                            {{ user.role.capitalize() }} ({{ user.username }})
+                            {{ user.role.capitalize() }} ({{ user.username }}) • Online
                         {% else %}
-                            Petugas Satpam
+                            Satpam (satpam) • Online
                         {% endif %}
                     </span>
                 </div>
             </div>
 
             <!-- Konten Utama 2 Kolom -->
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-                <!-- Kolom Kiri: Tangkapan saat terdeteksi -->
-                <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
-                    <h3 class="text-base font-bold text-slate-800">Tangkapan saat terdeteksi</h3>
+                <!-- Kolom Kiri: Tangkapan Kejadian & Bukti Foto Penanganan -->
+                <div class="lg:col-span-7 space-y-5">
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-3.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-base font-bold text-slate-800">Tangkapan saat terdeteksi</h3>
+                            <span id="badge-kamera-header" class="text-xs font-semibold text-brand-primary bg-cyan-50 border border-cyan-200 px-2.5 py-1 rounded-md">
+                                {{ cam_label }} • {{ loc_label }}
+                            </span>
+                        </div>
 
-                    <div class="relative rounded-xl bg-slate-950 overflow-hidden min-h-[340px] flex items-center justify-center p-4">
-                        <span class="absolute top-3.5 left-4 text-xs font-medium text-slate-200 bg-slate-900/70 px-2.5 py-1 rounded-md">
-                            Kamera 01 &middot; Kantin
-                        </span>
+                        <div class="relative rounded-xl bg-slate-950 overflow-hidden min-h-[300px] flex items-center justify-center p-4">
+                            <span id="overlay-cam-label" class="absolute top-3.5 left-4 text-xs font-medium text-slate-200 bg-slate-900/75 px-2.5 py-1 rounded-md">
+                                {{ cam_label }} &middot; {{ loc_label }}
+                            </span>
 
-                        {% if images is defined and images %}
-                            <img src="{{ url_for('serve_kejadian_image', filename=images[0]) }}"
-                                 alt="Tangkapan kejadian tas tertinggal"
-                                 class="max-h-[420px] w-auto rounded-lg object-contain shadow-md">
-                        {% else %}
-                            <div class="w-36 h-52 rounded-md border-2 border-amber-400 bg-slate-800/90 relative flex items-start justify-start p-1.5">
-                                <span class="bg-amber-400 text-slate-950 text-[11px] font-bold px-2 py-0.5 rounded-sm">
-                                    bag {{ bag_code if bag_code is defined and bag_code else '01(A)' }}
-                                </span>
+                            {% if images is defined and images %}
+                                <img id="foto-deteksi-utama"
+                                     src="{{ url_for('serve_kejadian_image', filename=images[0]) }}"
+                                     alt="Tangkapan kejadian tas tertinggal"
+                                     class="max-h-[380px] w-auto rounded-lg object-contain shadow-md">
+                            {% else %}
+                                <div class="w-36 h-52 rounded-md border-2 border-amber-400 bg-slate-800/90 relative flex items-start justify-start p-1.5">
+                                    <span class="bg-amber-400 text-slate-950 text-[11px] font-bold px-2 py-0.5 rounded-sm">
+                                        bag {{ code_val }}
+                                    </span>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Galeri Foto Bukti Pengambilan & Pengembalian Tas -->
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-3.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h3 class="text-base font-bold text-slate-800">Bukti foto penanganan satpam</h3>
+                                <p class="text-xs text-slate-500">Foto saat mengambil/mengamankan tas hingga penyerahan ke pemilik</p>
                             </div>
-                        {% endif %}
+                            <span id="jumlah-bukti" class="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full">
+                                0 Foto
+                            </span>
+                        </div>
+
+                        <div id="galeri-bukti" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div id="empty-bukti" class="sm:col-span-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-5 text-center text-xs text-slate-500">
+                                Belum ada foto bukti diunggah untuk kasus ini. Unggah foto saat klik <strong>Mulai tangani</strong> atau <strong>Selesaikan</strong>.
+                            </div>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Kolom Kanan: Informasi kejadian & Aksi -->
-                <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
-                    <h3 class="text-base font-bold text-slate-800">Informasi kejadian</h3>
+                <!-- Kolom Kanan: Informasi Kejadian, Tracking Progress & Aksi -->
+                <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-5">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-base font-bold text-slate-800">Informasi &amp; Tracking Penanganan</h3>
+                        <span id="id-tas-pill" class="text-xs font-mono font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md border border-slate-200">
+                            ID: {{ code_val }}
+                        </span>
+                    </div>
 
-                    <dl class="space-y-3 text-sm border-b border-slate-100 pb-4">
+                    <dl class="space-y-2.5 text-sm border-b border-slate-100 pb-4">
                         <div class="flex items-center justify-between gap-4">
                             <dt class="text-slate-500">Kamera</dt>
-                            <dd class="font-semibold text-slate-800">Kamera 01</dd>
+                            <dd id="info-kamera" class="font-semibold text-slate-800">{{ cam_label }}</dd>
                         </div>
                         <div class="flex items-center justify-between gap-4">
                             <dt class="text-slate-500">Lokasi</dt>
-                            <dd class="font-semibold text-slate-800">Kantin</dd>
+                            <dd id="info-lokasi" class="font-semibold text-slate-800">{{ loc_label }}</dd>
                         </div>
                         <div class="flex items-center justify-between gap-4">
                             <dt class="text-slate-500">Waktu</dt>
-                            <dd id="waktu-kejadian" class="font-semibold text-slate-800 tabular-nums">
-                                {{ latest_log.get('waktu_tampil') if latest_log is defined and latest_log else (waktu_sekarang if waktu_sekarang is defined else '') }}
-                            </dd>
+                            <dd id="waktu-kejadian" class="font-semibold text-slate-800 tabular-nums">{{ time_label }}</dd>
                         </div>
                         <div class="flex items-center justify-between gap-4">
                             <dt class="text-slate-500">Durasi ditinggal</dt>
@@ -119,54 +160,106 @@
                         </div>
                     </dl>
 
-                    <!-- Badge Status -->
+                    <!-- Pill Status Kasus -->
                     <div class="flex items-center gap-2 flex-wrap">
                         <span id="badge-baru"
-                              class="status-badge inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 opacity-60">
+                              class="status-badge inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 opacity-60">
                             Baru
                         </span>
                         <span id="badge-ditangani"
-                              class="status-badge inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 opacity-60">
+                              class="status-badge inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 opacity-60">
                             Sedang ditangani
                         </span>
                         <span id="badge-selesai"
-                              class="status-badge inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 opacity-60">
+                              class="status-badge inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 opacity-60">
                             Selesai
                         </span>
                         <span id="badge-alarm-palsu"
-                              class="status-badge inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 opacity-60">
+                              class="status-badge inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 opacity-60">
                             Alarm palsu
                         </span>
                     </div>
 
-                    <!-- Catatan Satpam -->
+                    <!-- Tracking Progress 4 Tahap -->
+                    <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Progress Penanganan</span>
+                            <span id="progress-label" class="text-xs font-semibold text-brand-primary">Tahap 1 / 4</span>
+                        </div>
+
+                        <ol id="progress-stepper" class="space-y-2.5 text-xs">
+                            <li data-step="1" class="step-item flex items-start gap-2.5">
+                                <span class="step-dot w-5 h-5 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 mt-0.5 bg-brand-primary text-white">1</span>
+                                <div>
+                                    <div class="step-title font-semibold text-slate-800">Tas tertinggal terdeteksi</div>
+                                    <div class="step-sub text-slate-500">Status awal: Baru</div>
+                                </div>
+                            </li>
+                            <li data-step="2" class="step-item flex items-start gap-2.5">
+                                <span class="step-dot w-5 h-5 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 mt-0.5 bg-slate-200 text-slate-600">2</span>
+                                <div>
+                                    <div class="step-title font-semibold text-slate-500">Satpam mulai mengambil tas</div>
+                                    <div class="step-sub text-slate-400">Status: Sedang ditangani + foto pengambilan</div>
+                                </div>
+                            </li>
+                            <li data-step="3" class="step-item flex items-start gap-2.5">
+                                <span class="step-dot w-5 h-5 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 mt-0.5 bg-slate-200 text-slate-600">3</span>
+                                <div>
+                                    <div class="step-title font-semibold text-slate-500">Tas diamankan di pos</div>
+                                    <div class="step-sub text-slate-400">Tas aman &amp; tercatat dalam penanganan</div>
+                                </div>
+                            </li>
+                            <li data-step="4" class="step-item flex items-start gap-2.5">
+                                <span class="step-dot w-5 h-5 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 mt-0.5 bg-slate-200 text-slate-600">4</span>
+                                <div>
+                                    <div class="step-title font-semibold text-slate-500">Dikembalikan ke pemilik</div>
+                                    <div class="step-sub text-slate-400">Status akhir: Selesai (masuk Sudah ditangani)</div>
+                                </div>
+                            </li>
+                        </ol>
+                    </div>
+
+                    <!-- Upload Foto Bukti Penanganan -->
+                    <div class="space-y-1.5">
+                        <label for="buktiFotoInput" class="block text-xs font-semibold text-slate-600">
+                            Upload foto bukti penanganan (pengambilan / pengamanan / serah terima)
+                        </label>
+                        <input type="file"
+                               id="buktiFotoInput"
+                               accept="image/*"
+                               class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-cyan-50 file:text-brand-primary hover:file:bg-cyan-100 border border-slate-200 rounded-lg bg-white cursor-pointer">
+                        <div id="previewFotoWrapper" class="hidden mt-2 rounded-lg border border-slate-200 p-2 bg-slate-50">
+                            <img id="previewFotoImg" src="" alt="Preview bukti foto" class="max-h-36 w-auto rounded-md mx-auto object-contain">
+                        </div>
+                    </div>
+
+                    <!-- Catatan Satpam (selalu kosong untuk input langkah baru) -->
                     <div class="space-y-1.5">
                         <label for="catatanSatpam" class="block text-xs font-semibold text-slate-600">
                             Catatan satpam
                         </label>
                         <textarea id="catatanSatpam"
                                   rows="3"
-                                  placeholder="Tambahkan catatan penanganan di sini..."
+                                  placeholder="Contoh: Tas diambil dari tangga, diamankan di pos satpam, atau diserahkan ke pemilik..."
                                   class="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 transition"></textarea>
                     </div>
 
-                    <!-- Tombol Aksi -->
+                    <!-- Opsi Langsung Selesai (jika tas sudah dikembalikan ke pemilik) -->
+                    <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                        <input type="checkbox" id="chkSelesaiDikembalikan" class="rounded border-slate-300 text-brand-primary focus:ring-brand-primary">
+                        <span>Tas sudah dikembalikan ke pemilik (otomatis <strong>Selesai</strong>)</span>
+                    </label>
+
+                    <!-- Tombol Aksi (2 Tombol: Kirim progress & Tandai alarm palsu) -->
                     <div class="space-y-2.5 pt-1">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <button type="button"
-                                    id="btnMulaiTangani"
-                                    class="w-full bg-brand-primary hover:bg-brand-primaryHover text-white font-semibold text-sm px-4 py-2.5 rounded-lg transition shadow-sm cursor-pointer">
-                                Mulai tangani
-                            </button>
-                            <button type="button"
-                                    id="btnSelesai"
-                                    class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm px-4 py-2.5 rounded-lg transition shadow-sm cursor-pointer">
-                                Selesaikan
-                            </button>
-                        </div>
+                        <button type="button"
+                                id="btnKirimProgress"
+                                class="w-full bg-brand-primary hover:bg-brand-primaryHover text-white font-semibold text-sm px-4 py-2.5 rounded-lg transition shadow-xs cursor-pointer">
+                            Kirim progress
+                        </button>
                         <button type="button"
                                 id="btnAlarmPalsu"
-                                class="w-full bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm px-4 py-2.5 rounded-lg border border-slate-200 transition shadow-sm cursor-pointer">
+                                class="w-full bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm px-4 py-2.5 rounded-lg border border-slate-200 transition shadow-xs cursor-pointer">
                             Tandai alarm palsu
                         </button>
                     </div>
@@ -178,44 +271,151 @@
 
     <script>
     (function () {
-        const btnTangani = document.getElementById("btnMulaiTangani");
-        const btnSelesai = document.getElementById("btnSelesai");
+        const btnKirimProgress = document.getElementById("btnKirimProgress");
         const btnAlarmPalsu = document.getElementById("btnAlarmPalsu");
+        const chkSelesai = document.getElementById("chkSelesaiDikembalikan");
         const textareaCatatan = document.getElementById("catatanSatpam");
+        const fotoInput = document.getElementById("buktiFotoInput");
+        const previewWrapper = document.getElementById("previewFotoWrapper");
+        const previewImg = document.getElementById("previewFotoImg");
+        const galeriBukti = document.getElementById("galeri-bukti");
+        const emptyBukti = document.getElementById("empty-bukti");
+        const jumlahBukti = document.getElementById("jumlah-bukti");
         const waktuEl = document.getElementById("waktu-kejadian");
+        const progressLabel = document.getElementById("progress-label");
+
         const badgeBaru = document.getElementById("badge-baru");
         const badgeDitangani = document.getElementById("badge-ditangani");
         const badgeSelesai = document.getElementById("badge-selesai");
         const badgeAlarmPalsu = document.getElementById("badge-alarm-palsu");
 
-        const bagCode = new URLSearchParams(window.location.search).get("id_tas") || "01(A)";
+        const params = new URLSearchParams(window.location.search);
+        const bagCode = params.get("id_tas") || {{ code_val | tojson }};
+        const storageKey = "pantau_tas_progress_" + bagCode;
 
-        function setActiveBadge(decision) {
+        let totalBuktiCount = 0;
+        let currentStep = 1;
+
+        function setProgressStep(stepNum) {
+            currentStep = Math.max(currentStep, stepNum);
+            if (progressLabel) {
+                progressLabel.textContent = "Tahap " + currentStep + " / 4";
+            }
+            document.querySelectorAll("#progress-stepper .step-item").forEach((li) => {
+                const s = parseInt(li.getAttribute("data-step"), 10);
+                const dot = li.querySelector(".step-dot");
+                const title = li.querySelector(".step-title");
+                const sub = li.querySelector(".step-sub");
+
+                if (s <= currentStep) {
+                    dot.className = "step-dot w-5 h-5 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 mt-0.5 bg-brand-primary text-white";
+                    title.className = "step-title font-semibold text-slate-800";
+                    sub.className = "step-sub text-slate-600";
+                } else {
+                    dot.className = "step-dot w-5 h-5 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 mt-0.5 bg-slate-200 text-slate-500";
+                    title.className = "step-title font-semibold text-slate-400";
+                    sub.className = "step-sub text-slate-400";
+                }
+            });
+        }
+
+        function setActiveBadge(decisionOrStatus) {
             [badgeBaru, badgeDitangani, badgeSelesai, badgeAlarmPalsu].forEach((el) => {
                 if (!el) return;
-                el.className = "status-badge inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 opacity-60";
+                el.className = "status-badge inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 opacity-60";
             });
 
-            if (decision === "CONFIRMED" && badgeDitangani) {
-                badgeDitangani.className = "status-badge inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-cyan-100 text-cyan-800 border border-cyan-200 opacity-100";
-            } else if (decision === "RESOLVED" && badgeSelesai) {
-                badgeSelesai.className = "status-badge inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 opacity-100";
-            } else if (decision === "FALSE_ALARM" && badgeAlarmPalsu) {
-                badgeAlarmPalsu.className = "status-badge inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-slate-200 text-slate-800 border border-slate-300 opacity-100";
+            const val = (decisionOrStatus || "").toUpperCase();
+            if (val === "CONFIRMED" || val === "SEDANG DITANGANI") {
+                if (badgeDitangani) {
+                    badgeDitangani.className = "status-badge inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200 opacity-100";
+                }
+            } else if (val === "RESOLVED" || val === "SELESAI") {
+                if (badgeSelesai) {
+                    badgeSelesai.className = "status-badge inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 opacity-100";
+                }
+            } else if (val === "FALSE_ALARM" || val === "ALARM PALSU") {
+                if (badgeAlarmPalsu) {
+                    badgeAlarmPalsu.className = "status-badge inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-200 text-slate-800 border border-slate-300 opacity-100";
+                }
+            } else {
+                if (badgeBaru) {
+                    badgeBaru.className = "status-badge inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200 opacity-100";
+                }
             }
+        }
+
+        function appendBuktiCard(srcUrl, waktuStr, catatanStr, statusLabelStr) {
+            if (!srcUrl || !galeriBukti) return;
+            if (emptyBukti) emptyBukti.classList.add("hidden");
+
+            totalBuktiCount += 1;
+            if (jumlahBukti) jumlahBukti.textContent = totalBuktiCount + " Foto";
+
+            const card = document.createElement("div");
+            card.className = "rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex flex-col";
+            card.innerHTML = `
+                <img src="${srcUrl}" alt="Bukti penanganan" class="w-full h-36 object-cover bg-slate-900">
+                <div class="p-2.5 space-y-1 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-semibold text-brand-primary">${statusLabelStr || "Bukti"}</span>
+                        <span class="text-slate-400 tabular-nums">${waktuStr || ""}</span>
+                    </div>
+                    <p class="text-slate-600 line-clamp-2">${catatanStr || "Tanpa catatan tambahan"}</p>
+                </div>
+            `;
+            galeriBukti.prepend(card);
+        }
+
+        // Pastikan kolom catatan selalu kosong saat halaman dibuka/dimuat ulang
+        if (textareaCatatan) textareaCatatan.value = "";
+        setActiveBadge({{ raw_status | tojson }});
+
+        try {
+            const savedRaw = sessionStorage.getItem(storageKey);
+            if (savedRaw) {
+                const saved = JSON.parse(savedRaw);
+                if (saved.status) setActiveBadge(saved.status);
+                if (saved.step) setProgressStep(saved.step);
+                if (Array.isArray(saved.photos)) {
+                    saved.photos.forEach((p) => appendBuktiCard(p.url, p.waktu, p.catatan, p.label));
+                }
+            }
+        } catch (e) {}
+
+        if (fotoInput) {
+            fotoInput.addEventListener("change", () => {
+                const file = fotoInput.files && fotoInput.files[0];
+                if (!file) {
+                    previewWrapper.classList.add("hidden");
+                    previewImg.src = "";
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    previewImg.src = ev.target.result;
+                    previewWrapper.classList.remove("hidden");
+                };
+                reader.readAsDataURL(file);
+            });
         }
 
         async function kirimKeputusan(decision) {
             const catatan = textareaCatatan ? textareaCatatan.value.trim() : "";
+            const file = fotoInput && fotoInput.files ? fotoInput.files[0] : null;
+
+            const formData = new FormData();
+            formData.append("bag_code", bagCode);
+            formData.append("decision", decision);
+            formData.append("catatan", catatan);
+            if (file) {
+                formData.append("foto", file);
+            }
+
             try {
                 const res = await fetch("/api/review", {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        bag_code: bagCode,
-                        decision: decision,
-                        catatan: catatan
-                    })
+                    body: formData
                 });
                 const data = await res.json();
                 if (res.ok && data.ok) {
@@ -223,21 +423,64 @@
                         waktuEl.textContent = data.waktu;
                     }
                     setActiveBadge(decision);
+
+                    let nextStep = 2;
+                    if (decision === "RESOLVED" || decision === "FALSE_ALARM") {
+                        nextStep = 4;
+                    } else if (currentStep === 1) {
+                        nextStep = 2;
+                    } else {
+                        nextStep = 3;
+                    }
+                    setProgressStep(nextStep);
+
+                    const localPhotoUrl = data.foto_url || (previewImg && previewImg.src ? previewImg.src : null);
+                    if (localPhotoUrl) {
+                        appendBuktiCard(localPhotoUrl, data.waktu, catatan, data.status_label);
+                    }
+
+                    try {
+                        const prev = JSON.parse(sessionStorage.getItem(storageKey) || "{}");
+                        const photos = Array.isArray(prev.photos) ? prev.photos : [];
+                        if (localPhotoUrl) {
+                            photos.unshift({
+                                url: localPhotoUrl,
+                                waktu: data.waktu || "",
+                                catatan: catatan || "",
+                                label: data.status_label || ""
+                            });
+                        }
+                        sessionStorage.setItem(storageKey, JSON.stringify({
+                            status: decision,
+                            step: currentStep,
+                            photos: photos.slice(0, 8)
+                        }));
+                    } catch (e) {}
+
+                    // Reset input catatan & foto setelah berhasil dikirim
+                    if (textareaCatatan) textareaCatatan.value = "";
+                    if (fotoInput) fotoInput.value = "";
+                    if (previewWrapper) previewWrapper.classList.add("hidden");
+                    if (chkSelesai) chkSelesai.checked = false;
+
                     alert("Status diperbarui: " + data.status_label + " (" + data.waktu + ")");
-window.location.href = "{{ url_for('riwayat') }}";
+                    if (decision === "RESOLVED" || decision === "FALSE_ALARM") {
+                        window.location.href = "{{ url_for('dashboard') }}";
+                    }
                 } else {
-                    alert("Gagal menyimpan keputusan");
+                    alert(data.message || "Gagal menyimpan keputusan");
                 }
             } catch (err) {
                 alert("Terjadi kesalahan koneksi ke server");
             }
         }
 
-        if (btnTangani) {
-            btnTangani.addEventListener("click", () => kirimKeputusan("CONFIRMED"));
-        }
-        if (btnSelesai) {
-            btnSelesai.addEventListener("click", () => kirimKeputusan("RESOLVED"));
+        if (btnKirimProgress) {
+            btnKirimProgress.addEventListener("click", () => {
+                const isDone = chkSelesai && chkSelesai.checked;
+                const decision = (isDone || currentStep >= 3) ? "RESOLVED" : "CONFIRMED";
+                kirimKeputusan(decision);
+            });
         }
         if (btnAlarmPalsu) {
             btnAlarmPalsu.addEventListener("click", () => kirimKeputusan("FALSE_ALARM"));

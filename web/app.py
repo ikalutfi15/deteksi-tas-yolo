@@ -47,7 +47,7 @@ db = SQLAlchemy(app)
 login_manager = LoginManager(app)
 login_manager.login_view = 'login'
 
-# Dua kamera: Kamera 01 (video_uji16.mp4) dan Kamera 02 (video_uji2.mp4)
+# Dua kamera: Kamera 01 (video_uji16.mp4) dan Kamera 02 (video_uji10.mp4)
 detector_cam1 = DetectionService(
     source="video_uji16.mp4",
     base_dir=ROOT_DIR,
@@ -56,7 +56,7 @@ detector_cam1 = DetectionService(
     tracker_name="bytetrack_cam1.yaml",
 )
 detector_cam2 = DetectionService(
-    source="video_uji2.mp4",
+    source="video_uji10.mp4",
     base_dir=ROOT_DIR,
     camera_id="Kamera 02",
     location="Perpustakaan Lt. 1",
@@ -440,21 +440,96 @@ def riwayat():
         waktu_sekarang=format_waktu_asli()
     )
 
+def _find_abandoned_snapshot(bag_code):
+    save_path = os.path.join(ROOT_DIR, SAVE_DIR)
+    if not os.path.exists(save_path):
+        return None
+
+    clean_code = (bag_code or "").strip()
+    compact_code = "".join(c for c in clean_code if c.isalnum()).lower()
+
+    candidates = []
+    for fname in os.listdir(save_path):
+        if not fname.lower().endswith((".jpg", ".jpeg", ".png")):
+            continue
+        low_f = fname.lower()
+        compact_f = "".join(c for c in low_f if c.isalnum())
+        if not clean_code or (clean_code.lower() in low_f) or (compact_code and compact_code in compact_f):
+            full_p = os.path.join(save_path, fname)
+            candidates.append((os.path.getmtime(full_p), fname))
+
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    return candidates[0][1] if candidates else None
+
+
+def _get_session_case_by_code(bag_code):
+    if not bag_code:
+        return None
+    for key in reversed(SESSION_CASES.get("order") or []):
+        item = SESSION_CASES.get("cases", {}).get(key)
+        if item and item.get("id_tas") == bag_code:
+            return item
+    for item in (SESSION_CASES.get("cases") or {}).values():
+        if item.get("id_tas") == bag_code:
+            return item
+    return None
 
 @app.route('/detail-kejadian')
 @app.route('/riwayat/detail')
 @login_required
 def detail_kejadian():
-    bag_code = request.args.get('id_tas', '')
-    logs = [r for r in read_event_logs() if not bag_code or r.get('id_tas') == bag_code]
-    save_path = os.path.join(ROOT_DIR, SAVE_DIR)
-    images = []
-    if os.path.exists(save_path):
-        images = sorted(
-            [f for f in os.listdir(save_path) if f.endswith('.jpg') and (not bag_code or bag_code in f)],
-            reverse=True
-        )
+    bag_code = request.args.get('id_tas', '').strip()
+    cam1_raw = detector_cam1.get_snapshot_state() or {}
+    cam2_raw = detector_cam2.get_snapshot_state() or {}
+    _sync_session_abandoned_cases(cam1_raw, cam2_raw)
+
+    session_case = _get_session_case_by_code(bag_code)
+    all_logs = read_event_logs()
+    logs = [
+        r for r in all_logs
+        if not bag_code or (r.get('id_tas') or '').strip() == bag_code
+    ]
     latest_log = logs[0] if logs else {}
+
+    matched_img = _find_abandoned_snapshot(bag_code)
+    images = [matched_img] if matched_img else []
+
+    # Susun informasi kejadian asli dari SESSION_CASES / detektor / CSV log
+    default_cam = "Kamera 02" if "(B)" in bag_code else "Kamera 01"
+    default_loc = "Perpustakaan Lt. 1" if default_cam == "Kamera 02" else "Kantin Utama"
+
+    cam_name = (
+        (session_case or {}).get("camera_id")
+        or (latest_log.get("kamera") if latest_log else "")
+        or default_cam
+    )
+    loc_name = (
+        (session_case or {}).get("location")
+        or (latest_log.get("lokasi") if latest_log else "")
+        or default_loc
+    )
+    waktu_kejadian = (
+        (session_case or {}).get("waktu_tampil")
+        or (latest_log.get("waktu_tampil") if latest_log else "")
+        or format_waktu_asli()
+    )
+
+    dur_val = (session_case or {}).get("duration_s")
+    if dur_val is not None:
+        dur_int = int(dur_val)
+        durasi_tampil = f"{dur_int // 60:02d}:{dur_int % 60:02d} menit" if dur_int >= 60 else f"{dur_int} detik"
+    elif latest_log.get("terpisah_3m_s") not in (None, "", "-"):
+        durasi_tampil = f"{latest_log.get('terpisah_3m_s')} detik"
+    elif latest_log.get("terpisah_2m_s") not in (None, "", "-"):
+        durasi_tampil = f"{latest_log.get('terpisah_2m_s')} detik"
+    else:
+        durasi_tampil = "-"
+
+    status_awal = (
+        (session_case or {}).get("status")
+        or (_normalize_case_status(latest_log.get("kejadian")) if latest_log else "Baru")
+    )
+
     return render_template(
         'detail_kejadian.html',
         user=current_user,
@@ -462,6 +537,11 @@ def detail_kejadian():
         logs=logs,
         images=images,
         latest_log=latest_log,
+        cam_name=cam_name,
+        loc_name=loc_name,
+        waktu_kejadian=waktu_kejadian,
+        durasi_tampil=durasi_tampil,
+        status_awal=status_awal,
         waktu_sekarang=format_waktu_asli()
     )
 
@@ -484,6 +564,31 @@ def pengaturan():
 def serve_kejadian_image(filename):
     return send_from_directory(os.path.join(ROOT_DIR, SAVE_DIR), filename)
 
+BUKTI_DIR = os.path.join(ROOT_DIR, SAVE_DIR, "bukti")
+os.makedirs(BUKTI_DIR, exist_ok=True)
+
+
+@app.route('/kejadian/bukti/<path:filename>')
+@login_required
+def serve_bukti_image(filename):
+    return send_from_directory(BUKTI_DIR, filename)
+
+
+def _ensure_case_tracking(case_obj):
+    if "progress_step" not in case_obj:
+        case_obj["progress_step"] = 1
+    if "bukti_photos" not in case_obj:
+        case_obj["bukti_photos"] = []
+    if "history" not in case_obj:
+        case_obj["history"] = [
+            {
+                "step": 1,
+                "label": "Tas tertinggal terdeteksi",
+                "waktu": case_obj.get("waktu_tampil") or format_waktu_asli(),
+                "catatan": "Terdeteksi otomatis oleh sistem YOLOv8.",
+                "foto": None,
+            }
+        ]
 
 @app.route('/logout')
 @login_required
@@ -543,13 +648,50 @@ def api_review():
     label_status = status_map[decision]
     waktu_klik = format_waktu_asli()
 
+    uploaded_file = request.files.get('foto') if request.files else None
+    saved_foto_url = None
+    if uploaded_file and uploaded_file.filename:
+        ext = os.path.splitext(uploaded_file.filename)[1].lower()
+        if ext not in ('.jpg', '.jpeg', '.png', '.webp'):
+            ext = '.jpg'
+        safe_code = "".join(c if c.isalnum() else "_" for c in (bag_code or "tas"))
+        fname = f"bukti_{safe_code}_{int(time.time())}{ext}"
+        uploaded_file.save(os.path.join(BUKTI_DIR, fname))
+        saved_foto_url = url_for('serve_bukti_image', filename=fname)
+
+    step_by_decision = {
+        'CONFIRMED': 2,    # Mulai tangani / sedang mengamankan tas
+        'RESOLVED': 4,     # Tas dikembalikan ke pemilik & selesai
+        'FALSE_ALARM': 4,  # Ditandai alarm palsu
+    }
+    label_by_decision = {
+        'CONFIRMED': 'Mulai tangani & amankan tas',
+        'RESOLVED': 'Tas dikembalikan ke pemilik (Selesai)',
+        'FALSE_ALARM': 'Ditandai sebagai alarm palsu',
+    }
+
     for case_item in SESSION_CASES["cases"].values():
         same_bag = (bag_code in ("ALL", "")) or (case_item["id_tas"] == bag_code)
         if same_bag and case_item["status"] in ("Baru", "Sedang ditangani"):
+            _ensure_case_tracking(case_item)
             case_item["status"] = label_status
             case_item["waktu_tampil"] = waktu_klik
+            case_item["progress_step"] = max(case_item["progress_step"], step_by_decision[decision])
             if catatan:
                 case_item["catatan"] = catatan
+            if saved_foto_url:
+                case_item["bukti_photos"].append({
+                    "url": saved_foto_url,
+                    "waktu": waktu_klik,
+                    "catatan": catatan or label_status,
+                })
+            case_item["history"].append({
+                "step": step_by_decision[decision],
+                "label": label_by_decision[decision],
+                "waktu": waktu_klik,
+                "catatan": catatan or "-",
+                "foto": saved_foto_url,
+            })
             if bag_code not in ("ALL", ""):
                 break
                 
@@ -603,7 +745,8 @@ def api_review():
         "decision": decision,
         "status_label": label_status,
         "waktu": waktu_klik,
-        "updated": updated
+        "updated": updated,
+        "foto_url": saved_foto_url,
     })
 
 
