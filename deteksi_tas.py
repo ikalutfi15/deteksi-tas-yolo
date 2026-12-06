@@ -152,6 +152,8 @@ class Bag:
         self.abandoned_clock = None
         self.review = None
         self.logged_state = None
+        self.captured_states = set()
+        self.state_snapshots = {}
 
 
 def center(b):
@@ -1028,17 +1030,28 @@ class DetectionService:
 
                 counts = {s: 0 for s in STATES}
                 bag_list = []
-                new_alerts = []
+                new_captures = []
 
                 for bag in visible:
                     draw_bag(out, bag)
                     if bag.review != "FALSE_ALARM":
                         counts[bag.state] += 1
-                    if bag.state == "ABANDONED" and bag.review is None and not bag.alerted:
-                        bag.alerted = True
-                        new_alerts.append(bag)
+
+                    # 1x screenshot per transisi status: TEMP_UNATTENDED -> SUSPICIOUS -> ABANDONED
+                    if bag.state in ("TEMP_UNATTENDED", "SUSPICIOUS", "ABANDONED") and bag.review is None:
+                        if bag.state not in bag.captured_states:
+                            bag.captured_states.add(bag.state)
+                            if bag.state == "ABANDONED":
+                                bag.alerted = True
+                            new_captures.append(bag)
 
                     durasi = float(bag.aband_t if bag.state == "ABANDONED" else bag.unatt_t)
+                    snap_fname = (
+                        bag.state_snapshots.get(bag.state)
+                        or bag.state_snapshots.get("ABANDONED")
+                        or bag.state_snapshots.get("SUSPICIOUS")
+                        or bag.state_snapshots.get("TEMP_UNATTENDED")
+                    )
                     bag_list.append({
                         "camera_id": self.camera_id,
                         "location": self.location,
@@ -1052,21 +1065,31 @@ class DetectionService:
                         "person_id": None if bag.link_pid is None else f"P{int(bag.link_pid):02d}",
                         "person_num": int(bag.person_num or 0),
                         "review": bag.review,
+                        "snapshot": snap_fname,
                     })
 
                 alert_records = []
-                for bag in new_alerts:
-                    S.bag_rec[bag.key]["alert"] = True
-                    S.counts["ALERT"] += 1
-                    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                for bag in new_captures:
+                    if bag.state == "ABANDONED":
+                        S.bag_rec[bag.key]["alert"] = True
+                        S.counts["ALERT"] += 1
+                    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
                     cam_slug = self.camera_id.lower().replace(" ", "_")
-                    fname = f"{cam_slug}_tas_{bag.code}_{stamp}.jpg"
+                    state_slug = bag.state.lower()
+                    fname = f"{cam_slug}_tas_{bag.code}_{state_slug}_{stamp}.jpg"
                     cv2.imwrite(os.path.join(save_dir, fname), out)
+                    bag.state_snapshots[bag.state] = fname
+                    for item in bag_list:
+                        if item["code"] == bag.code and item["state"] == bag.state:
+                            item["snapshot"] = fname
                     alert_records.append({
                         "camera_id": self.camera_id,
                         "location": self.location,
                         "code": bag.code,
                         "label": bag.label,
+                        "state": bag.state,
+                        "state_label": STATES[bag.state][0],
+                        "duration_s": round(float(bag.aband_t if bag.state == "ABANDONED" else bag.unatt_t), 1),
                         "timestamp": stamp,
                         "image": fname,
                     })

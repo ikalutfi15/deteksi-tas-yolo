@@ -34,11 +34,13 @@
     {% include 'sidebar.html' %}
 
     {% set code_val = bag_code if bag_code is defined and bag_code else (latest_log.get('id_tas') if latest_log is defined and latest_log and latest_log.get('id_tas') else '01(A)') %}
-    {% set raw_status = (latest_log.get('kejadian') if latest_log is defined and latest_log and latest_log.get('kejadian') else 'Baru') %}
-    {% set cam_label = latest_log.get('kamera') if latest_log is defined and latest_log and latest_log.get('kamera') else ('Kamera 02' if '(B)' in code_val else 'Kamera 01') %}
-    {% set loc_label = latest_log.get('lokasi') if latest_log is defined and latest_log and latest_log.get('lokasi') else ('Perpustakaan Lt. 1' if '02' in cam_label or '(B)' in code_val else 'Kantin Utama') %}
-    {% set time_label = latest_log.get('waktu_tampil') if latest_log is defined and latest_log and latest_log.get('waktu_tampil') else (waktu_sekarang if waktu_sekarang is defined else '') %}
-    {% set note_label = latest_log.get('catatan') if latest_log is defined and latest_log and latest_log.get('catatan') else '' %}
+    {% set raw_status = status_awal if status_awal is defined and status_awal else (latest_log.get('kejadian') if latest_log is defined and latest_log and latest_log.get('kejadian') else 'Baru') %}
+    {% set cam_label = cam_name if cam_name is defined and cam_name else (latest_log.get('kamera') if latest_log is defined and latest_log and latest_log.get('kamera') else 'Kamera 01') %}
+    {% set loc_label = loc_name if loc_name is defined and loc_name else (latest_log.get('lokasi') if latest_log is defined and latest_log and latest_log.get('lokasi') else ('Perpustakaan Lt. 1' if '02' in cam_label else 'Kantin Utama')) %}
+    {% set time_label = waktu_kejadian if waktu_kejadian is defined and waktu_kejadian else (latest_log.get('waktu_tampil') if latest_log is defined and latest_log and latest_log.get('waktu_tampil') else (waktu_sekarang if waktu_sekarang is defined else '')) %}
+    {% set dur_label = durasi_tampil if durasi_tampil is defined and durasi_tampil else '0 detik' %}
+    {% set det_state_val = status_deteksi if status_deteksi is defined and status_deteksi else 'TEMP_UNATTENDED' %}
+    {% set det_label_val = status_deteksi_label if status_deteksi_label is defined and status_deteksi_label else det_state_val %}
 
     <main class="flex-1 min-w-0">
         <div class="w-full px-4 lg:px-6 pt-2 pb-6 space-y-5">
@@ -148,15 +150,11 @@
                         </div>
                         <div class="flex items-center justify-between gap-4">
                             <dt class="text-slate-500">Durasi ditinggal</dt>
-                            <dd id="durasi-kejadian" class="font-semibold text-slate-800 tabular-nums">
-                                {% if latest_log is defined and latest_log and latest_log.get('terpisah_3m_s') not in [None, '', '-'] %}
-                                    {{ latest_log.get('terpisah_3m_s') }} detik
-                                {% elif latest_log is defined and latest_log and latest_log.get('terpisah_2m_s') not in [None, '', '-'] %}
-                                    {{ latest_log.get('terpisah_2m_s') }} detik
-                                {% else %}
-                                    01:12 menit
-                                {% endif %}
-                            </dd>
+                            <dd id="durasi-kejadian" class="font-semibold text-slate-800 tabular-nums">{{ dur_label }}</dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-4">
+                            <dt class="text-slate-500">Status deteksi</dt>
+                            <dd id="info-status-deteksi" class="font-semibold text-slate-800">{{ det_state_val }} &bull; {{ det_label_val }}</dd>
                         </div>
                     </dl>
 

@@ -36,26 +36,26 @@
     {% include 'sidebar.html' %}
 
     <main class="flex-1 min-w-0">
-        <!-- Isi Riwayat Kejadian -->
-        <div class="p-6 lg:p-8 space-y-5 max-w-7xl w-full mx-auto">
+        <!-- Isi Riwayat Kejadian (Margin konsisten dengan Dashboard) -->
+        <div class="w-full px-4 lg:px-6 pt-2 pb-6 space-y-5">
 
             <!-- Judul Halaman & Badge Status -->
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3 flex-wrap">
-                    <h2 class="text-2xl font-bold text-slate-800 tracking-tight">Riwayat Kejadian</h2>
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700 shadow-sm">
+                    <h2 class="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight">Riwayat Kejadian</h2>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700 shadow-xs">
                         <span class="w-1.5 h-1.5 rounded-full bg-brand-primary"></span>
                         Log Deteksi AI
                     </span>
                     {% if waktu_sekarang is defined and waktu_sekarang %}
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-600 shadow-sm">
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-600 shadow-xs">
                         {{ waktu_sekarang }}
                     </span>
                     {% endif %}
                 </div>
 
                 <div class="flex items-center gap-2">
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700 shadow-sm">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700 shadow-xs">
                         <span class="w-2 h-2 rounded-full bg-brand-primary"></span>
                         {% if user is defined and user %}
                             {{ user.role.capitalize() }} ({{ user.username }}) • Online
@@ -67,11 +67,11 @@
             </div>
 
             <!-- Kartu Utama Filter & Tabel Riwayat -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-5">
 
                 <!-- Baris Filter & Tombol Ekspor -->
-                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-100">
-                    <form id="filterForm" method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-end flex-1">
+                <div class="flex flex-col xl:flex-row xl:items-end justify-between gap-4 pb-5 border-b border-slate-100">
+                    <form id="filterForm" method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end flex-1">
                         <!-- Filter Tanggal -->
                         <div>
                             <label for="filterDate" class="block text-xs font-semibold text-slate-600 mb-1.5">Tanggal</label>
@@ -96,13 +96,26 @@
                             </select>
                         </div>
 
-                        <!-- Filter Status -->
+                        <!-- Filter Status Deteksi -->
                         <div>
                             <label for="filterStatus" class="block text-xs font-semibold text-slate-600 mb-1.5">Status</label>
                             <select id="filterStatus"
                                     name="status"
                                     class="w-full px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-700 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 transition">
                                 <option value="">Semua Status</option>
+                                <option value="TEMP_UNATTENDED">TEMP_UNATTENDED (Terpisah sementara)</option>
+                                <option value="SUSPICIOUS">SUSPICIOUS (Perlu perhatian)</option>
+                                <option value="ABANDONED">ABANDONED (Security alert)</option>
+                            </select>
+                        </div>
+
+                        <!-- Filter Penanganan -->
+                        <div>
+                            <label for="filterPenanganan" class="block text-xs font-semibold text-slate-600 mb-1.5">Penanganan</label>
+                            <select id="filterPenanganan"
+                                    name="penanganan"
+                                    class="w-full px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-700 focus:outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 transition">
+                                <option value="">Semua Penanganan</option>
                                 <option value="Baru">Baru</option>
                                 <option value="Sedang ditangani">Sedang ditangani</option>
                                 <option value="Selesai">Selesai</option>
@@ -113,7 +126,7 @@
                         <!-- Tombol Terapkan -->
                         <div>
                             <button type="submit"
-                                    class="w-full bg-brand-primary hover:bg-brand-primaryHover text-white font-semibold text-sm px-5 py-2 rounded-lg transition shadow-sm cursor-pointer">
+                                    class="w-full bg-brand-primary hover:bg-brand-primaryHover text-white font-semibold text-sm px-5 py-2 rounded-lg transition shadow-xs cursor-pointer">
                                 Terapkan
                             </button>
                         </div>
@@ -123,7 +136,7 @@
                     <div class="flex items-center gap-2 shrink-0">
                         <button type="button"
                                 onclick="window.print()"
-                                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 transition shadow-sm cursor-pointer">
+                                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 transition shadow-xs cursor-pointer">
                             <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                             </svg>
@@ -140,52 +153,70 @@
                                 <th class="py-3 px-4 rounded-tl-lg">Waktu</th>
                                 <th class="py-3 px-4">Kamera</th>
                                 <th class="py-3 px-4">Lokasi</th>
-                                <th class="py-3 px-4">Durasi Ditinggal</th>
+                                <th class="py-3 px-4">ID Luggage</th>
                                 <th class="py-3 px-4">Status</th>
+                                <th class="py-3 px-4">Penanganan</th>
                                 <th class="py-3 px-4 rounded-tr-lg text-right">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-sm">
                             {% if logs is defined and logs %}
                                 {% for row in logs %}
-                                {% set status_raw = row.get('kejadian') or 'Baru' %}
+                                {% set det_state = (row.get('status_deteksi') or row.get('kejadian') or 'TEMP_UNATTENDED')|upper %}
+                                {% set det_label = row.get('status_deteksi_label') or ('Security alert (Abandoned)' if 'ABANDONED' in det_state else ('Perlu perhatian (Suspicious)' if 'SUSPICIOUS' in det_state else 'Terpisah sementara (Temp unattended)')) %}
+                                {% set penanganan_val = row.get('penanganan') or row.get('kejadian') or 'Baru' %}
                                 {% set waktu_row = row.get('waktu_tampil') or (waktu_sekarang if waktu_sekarang is defined else '-') %}
-                                {% set dur_3m = row.get('terpisah_3m_s') %}
-                                {% set dur_2m = row.get('terpisah_2m_s') %}
+                                {% set cam_row = row.get('kamera') or 'Kamera 01' %}
+                                {% set loc_row = row.get('lokasi') or ('Perpustakaan Lt. 1' if '02' in cam_row else 'Kantin Utama') %}
+                                {% set bag_row = row.get('id_tas') or '-' %}
                                 <tr class="history-row hover:bg-slate-50/70 transition"
                                     data-date="{{ waktu_row }}"
-                                    data-camera="Kamera 01"
-                                    data-status="{{ status_raw }}">
-                                    <td class="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap">{{ waktu_row }}</td>
-                                    <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">Kamera 01</td>
-                                    <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">Kantin</td>
-                                    <td class="py-3.5 px-4 font-medium {% if 'ABANDONED' in status_raw or 'Baru' in status_raw %}text-brand-alertText{% else %}text-slate-600{% endif %} whitespace-nowrap tabular-nums">
-                                        {% if dur_3m and dur_3m not in ['-', '0', '0.0'] %}
-                                            {{ dur_3m }}s
-                                        {% elif dur_2m and dur_2m not in ['-', '0', '0.0'] %}
-                                            {{ dur_2m }}s
+                                    data-camera="{{ cam_row }}"
+                                    data-status="{{ det_state }} {{ det_label }}"
+                                    data-penanganan="{{ penanganan_val }}">
+                                    <td class="py-3.5 px-4 font-semibold text-slate-700 whitespace-nowrap tabular-nums">{{ waktu_row }}</td>
+                                    <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">{{ cam_row }}</td>
+                                    <td class="py-3.5 px-4 text-slate-600 whitespace-nowrap">{{ loc_row }}</td>
+                                    <td class="py-3.5 px-4 font-mono font-semibold text-slate-800 whitespace-nowrap">{{ bag_row }}</td>
+                                    <td class="py-3.5 px-4 whitespace-nowrap">
+                                        {% if 'ABANDONED' in det_state %}
+                                            <span class="inline-flex items-center gap-1.5 bg-brand-alertBg border border-brand-alertBorder text-brand-alertText px-3 py-1 rounded-full text-xs font-semibold">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>
+                                                ABANDONED &bull; Security alert
+                                            </span>
+                                        {% elif 'SUSPICIOUS' in det_state %}
+                                            <span class="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 text-amber-800 px-3 py-1 rounded-full text-xs font-semibold">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                                SUSPICIOUS &bull; Perlu perhatian
+                                            </span>
                                         {% else %}
-                                            00:00
+                                            <span class="inline-flex items-center gap-1.5 bg-sky-50 border border-sky-200 text-sky-800 px-3 py-1 rounded-full text-xs font-semibold">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+                                                TEMP_UNATTENDED &bull; Terpisah sementara
+                                            </span>
                                         {% endif %}
                                     </td>
                                     <td class="py-3.5 px-4 whitespace-nowrap">
-                                        {% if 'Alarm palsu' in status_raw or 'FALSE_ALARM' in status_raw %}
+                                        {% if 'Alarm palsu' in penanganan_val or 'FALSE_ALARM' in penanganan_val %}
                                             <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-slate-100 border border-slate-200 text-slate-600">
                                                 Alarm palsu
                                             </span>
-                                        {% elif 'ditangani' in status_raw or 'CONFIRMED' in status_raw or 'Selesai' in status_raw %}
-                                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-brand-primary/10 text-brand-primary">
-                                                {{ status_raw }}
+                                        {% elif 'Selesai' in penanganan_val or 'RESOLVED' in penanganan_val %}
+                                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-700">
+                                                Selesai
+                                            </span>
+                                        {% elif 'Sedang ditangani' in penanganan_val or 'CONFIRMED' in penanganan_val %}
+                                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 border border-amber-200 text-amber-800">
+                                                Sedang ditangani
                                             </span>
                                         {% else %}
-                                            <span class="inline-flex items-center gap-1.5 bg-brand-alertBg border border-brand-alertBorder text-brand-alertText px-3 py-1 rounded-full text-xs font-medium">
-                                                <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>
-                                                {{ status_raw }}
+                                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 border border-rose-200 text-rose-700">
+                                                Baru
                                             </span>
                                         {% endif %}
                                     </td>
                                     <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                                        <a href="{{ url_for('detail_kejadian', id_tas=row.get('id_tas', '')) }}"
+                                        <a href="{{ url_for('detail_kejadian', id_tas=bag_row) }}"
                                            class="inline-block px-3 py-1 rounded-md border border-slate-200 text-xs font-semibold text-brand-primary hover:bg-slate-50 transition">
                                             Detail
                                         </a>
@@ -194,8 +225,8 @@
                                 {% endfor %}
                             {% else %}
                                 <tr>
-                                    <td colspan="6" class="py-6 px-4 text-center text-slate-500">
-                                        Belum ada data riwayat kejadian tersimpan. Silakan jalankan pemantauan atau klik tindakan pada halaman Detail Kejadian.
+                                    <td colspan="7" class="py-6 px-4 text-center text-slate-500">
+                                        Belum ada kejadian terdeteksi (Temp unattended / Suspicious / Abandoned) pada sesi ini.
                                     </td>
                                 </tr>
                             {% endif %}
@@ -217,6 +248,7 @@
         const filterDate = document.getElementById('filterDate');
         const filterCamera = document.getElementById('filterCamera');
         const filterStatus = document.getElementById('filterStatus');
+        const filterPenanganan = document.getElementById('filterPenanganan');
         const rows = Array.from(document.querySelectorAll('.history-row'));
         const summaryText = document.getElementById('summaryText');
 
@@ -224,18 +256,21 @@
             const qDate = (filterDate.value || '').trim().toLowerCase();
             const qCamera = (filterCamera.value || '').trim().toLowerCase();
             const qStatus = (filterStatus.value || '').trim().toLowerCase();
+            const qPenanganan = (filterPenanganan ? filterPenanganan.value : '').trim().toLowerCase();
 
             let visibleCount = 0;
             rows.forEach(row => {
                 const rDate = (row.dataset.date || '').toLowerCase();
                 const rCamera = (row.dataset.camera || '').toLowerCase();
                 const rStatus = (row.dataset.status || '').toLowerCase();
+                const rPenanganan = (row.dataset.penanganan || '').toLowerCase();
 
                 const matchDate = !qDate || rDate.includes(qDate);
                 const matchCamera = !qCamera || rCamera === qCamera;
                 const matchStatus = !qStatus || rStatus.includes(qStatus);
+                const matchPenanganan = !qPenanganan || rPenanganan.includes(qPenanganan);
 
-                if (matchDate && matchCamera && matchStatus) {
+                if (matchDate && matchCamera && matchStatus && matchPenanganan) {
                     row.style.display = '';
                     visibleCount += 1;
                 } else {

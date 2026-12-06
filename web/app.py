@@ -266,6 +266,16 @@ def build_live_summary(start_if_needed=False):
         "active_cases": active_cases,
     }
 
+TRACKED_HISTORY_STATES = {"TEMP_UNATTENDED", "SUSPICIOUS", "ABANDONED"}
+
+
+def _format_durasi_label(dur_s):
+    sec = max(int(round(float(dur_s or 0))), 0)
+    if sec >= 60:
+        return f"{sec // 60:02d}:{sec % 60:02d} menit"
+    return f"{sec} detik"
+
+
 def _sync_session_abandoned_cases(cam1_raw, cam2_raw):
     today_str = datetime.now().strftime("%Y-%m-%d")
     if SESSION_CASES["date"] != today_str:
@@ -279,36 +289,78 @@ def _sync_session_abandoned_cases(cam1_raw, cam2_raw):
     jam_now = datetime.now().hour
 
     for cam_num, st in [(1, cam1_raw or {}), (2, cam2_raw or {})]:
-        cam_label = st.get("camera_id", f"Kamera {cam_num:02d}")
-        loc_label = st.get("location", "-")
+        cam_label = st.get("camera_id") or f"Kamera {cam_num:02d}"
+        loc_label = st.get("location") or ("Perpustakaan Lt. 1" if cam_num == 2 else "Kantin Utama")
+
+        alerts_by_key = {}
+        for al in (st.get("alerts") or []):
+            a_state = (al.get("state") or "").upper()
+            a_code = (al.get("code") or "").strip()
+            if a_code and a_state in TRACKED_HISTORY_STATES and al.get("image"):
+                alerts_by_key[(a_code, a_state)] = al.get("image")
+
         for b in (st.get("bags") or []):
             state = (b.get("state") or "").upper()
             bag_code = (b.get("code") or "").strip()
-            if not bag_code or state != "ABANDONED":
+            if not bag_code or state not in TRACKED_HISTORY_STATES:
                 continue
 
-            case_key = f"{cam_num}:{bag_code}"
+            # Key unik per kamera + id_tas + status agar 1 transisi status = 1 baris & 1 screenshot
+            case_key = f"{cam_num}:{bag_code}:{state}"
+            snap_img = b.get("snapshot") or alerts_by_key.get((bag_code, state)) or _find_abandoned_snapshot(bag_code)
+            dur_s = int(round(float(b.get("duration_s") or 0)))
+
             if case_key not in SESSION_CASES["cases"]:
-                dur_s = int(b.get("duration_s") or 0)
+                # Wariskan status penanganan jika bag_code yang sama sudah ditangani sebelumnya
+                inherited_penanganan = "Baru"
+                inherited_step = 1
+                inherited_catatan = ""
+                for prev_k in reversed(SESSION_CASES["order"]):
+                    prev_c = SESSION_CASES["cases"].get(prev_k)
+                    if prev_c and prev_c.get("id_tas") == bag_code and prev_c.get("cam_num") == cam_num:
+                        inherited_penanganan = prev_c.get("penanganan") or prev_c.get("status") or "Baru"
+                        inherited_step = prev_c.get("progress_step") or 1
+                        inherited_catatan = prev_c.get("catatan") or ""
+                        break
+
                 SESSION_CASES["cases"][case_key] = {
                     "case_key": case_key,
                     "cam_num": cam_num,
-                    "camera_id": b.get("camera_id", cam_label),
-                    "location": b.get("location", loc_label),
+                    "camera_id": b.get("camera_id") or cam_label,
+                    "location": b.get("location") or loc_label,
                     "id_tas": bag_code,
+                    "state": state,
+                    "state_label": b.get("state_label") or state,
                     "waktu_tampil": now_full,
                     "jam_menit": (b.get("abandoned_clock") or now_hm)[:5],
                     "duration_s": dur_s,
-                    "status": "Baru",   # Baru | Sedang ditangani | Selesai | Alarm palsu
-                    "catatan": "",
+                    "penanganan": inherited_penanganan,
+                    "status": inherited_penanganan,
+                    "progress_step": inherited_step,
+                    "catatan": inherited_catatan,
+                    "snapshot": snap_img,
+                    "bukti_photos": [],
+                    "history": [
+                        {
+                            "step": 1,
+                            "label": f"Status {b.get('state_label') or state} terdeteksi",
+                            "waktu": now_full,
+                            "catatan": "Tercatat otomatis dari deteksi AI.",
+                            "foto": None,
+                        }
+                    ],
                 }
                 SESSION_CASES["order"].append(case_key)
-                if jam_now in SESSION_CASES["hourly"]:
+                if state == "ABANDONED" and jam_now in SESSION_CASES["hourly"]:
                     SESSION_CASES["hourly"][jam_now] += 1
             else:
-                # Perbarui durasi & waktu selama kasus masih aktif/belum selesai
-                if SESSION_CASES["cases"][case_key]["status"] in ("Baru", "Sedang ditangani"):
-                    SESSION_CASES["cases"][case_key]["duration_s"] = int(b.get("duration_s") or 0)
+                item = SESSION_CASES["cases"][case_key]
+                item["camera_id"] = b.get("camera_id") or cam_label
+                item["location"] = b.get("location") or loc_label
+                if snap_img and not item.get("snapshot"):
+                    item["snapshot"] = snap_img
+                if item.get("penanganan") in ("Baru", "Sedang ditangani"):
+                    item["duration_s"] = max(int(item.get("duration_s") or 0), dur_s)
 
 def build_dashboard_data(start_if_needed=False):
     if start_if_needed:
@@ -432,7 +484,43 @@ def video_feed(cam_id=1):
 @app.route('/riwayat')
 @login_required
 def riwayat():
-    logs = read_event_logs()
+    ensure_detectors_started()
+    cam1_raw = detector_cam1.get_snapshot_state() or {}
+    cam2_raw = detector_cam2.get_snapshot_state() or {}
+    _sync_session_abandoned_cases(cam1_raw, cam2_raw)
+
+    ordered_keys = list(reversed(SESSION_CASES.get("order") or []))
+    session_items = [
+        SESSION_CASES["cases"][k]
+        for k in ordered_keys
+        if k in SESSION_CASES.get("cases", {})
+    ]
+
+    logs = []
+    for idx, c in enumerate(session_items, start=1):
+        dur_s = int(c.get("duration_s") or 0)
+        cam_str = c.get("camera_id") or f"Kamera {int(c.get('cam_num') or 1):02d}"
+        loc_str = c.get("location") or ("Perpustakaan Lt. 1" if "02" in cam_str else "Kantin Utama")
+        det_state = (c.get("state") or "TEMP_UNATTENDED").upper()
+        penanganan_str = c.get("penanganan") or c.get("status") or "Baru"
+
+        logs.append({
+            "no": idx,
+            "case_key": c.get("case_key") or "",
+            "waktu_tampil": c.get("waktu_tampil") or format_waktu_asli(),
+            "kamera": cam_str,
+            "lokasi": loc_str,
+            "id_tas": c.get("id_tas") or "-",
+            "status_deteksi": det_state,
+            "status_deteksi_label": c.get("state_label") or det_state,
+            "penanganan": penanganan_str,
+            "kejadian": penanganan_str,
+            "terpisah_3m_s": dur_s if det_state == "ABANDONED" else "-",
+            "terpisah_2m_s": dur_s,
+            "durasi_fmt": _format_durasi_label(dur_s),
+            "snapshot": c.get("snapshot"),
+        })
+
     return render_template(
         'riwayat.html',
         user=current_user,
@@ -462,15 +550,31 @@ def _find_abandoned_snapshot(bag_code):
     return candidates[0][1] if candidates else None
 
 
-def _get_session_case_by_code(bag_code):
+def _get_session_case_by_code(bag_code, case_key="", state="", cam_num=None):
+    cases = SESSION_CASES.get("cases") or {}
+    if case_key and case_key in cases:
+        return cases[case_key]
+
+    bag_code = (bag_code or "").strip()
+    state_up = (state or "").strip().upper()
     if not bag_code:
         return None
+
+    # Prioritaskan kecocokan bag_code + state + cam_num (jika ada)
     for key in reversed(SESSION_CASES.get("order") or []):
-        item = SESSION_CASES.get("cases", {}).get(key)
+        item = cases.get(key)
+        if not item or item.get("id_tas") != bag_code:
+            continue
+        if cam_num is not None and int(item.get("cam_num") or 0) != int(cam_num):
+            continue
+        if state_up and (item.get("state") or "").upper() != state_up:
+            continue
+        return item
+
+    # Jika state spesifik tidak ditemukan, ambil entri terbaru untuk bag_code tersebut
+    for key in reversed(SESSION_CASES.get("order") or []):
+        item = cases.get(key)
         if item and item.get("id_tas") == bag_code:
-            return item
-    for item in (SESSION_CASES.get("cases") or {}).values():
-        if item.get("id_tas") == bag_code:
             return item
     return None
 
@@ -478,12 +582,31 @@ def _get_session_case_by_code(bag_code):
 @app.route('/riwayat/detail')
 @login_required
 def detail_kejadian():
+    ensure_detectors_started()
     bag_code = request.args.get('id_tas', '').strip()
+    case_key = request.args.get('case_key', '').strip()
+    req_state = request.args.get('state', '').strip().upper()
+    req_cam = request.args.get('cam', '').strip()
+
+    cam_num_filter = None
+    if req_cam.isdigit():
+        cam_num_filter = int(req_cam)
+    elif "02" in req_cam:
+        cam_num_filter = 2
+    elif "01" in req_cam:
+        cam_num_filter = 1
+
     cam1_raw = detector_cam1.get_snapshot_state() or {}
     cam2_raw = detector_cam2.get_snapshot_state() or {}
     _sync_session_abandoned_cases(cam1_raw, cam2_raw)
 
-    session_case = _get_session_case_by_code(bag_code)
+    session_case = _get_session_case_by_code(
+        bag_code,
+        case_key=case_key,
+        state=req_state,
+        cam_num=cam_num_filter,
+    )
+
     all_logs = read_event_logs()
     logs = [
         r for r in all_logs
@@ -491,49 +614,50 @@ def detail_kejadian():
     ]
     latest_log = logs[0] if logs else {}
 
-    matched_img = _find_abandoned_snapshot(bag_code)
+    # Ambil snapshot sesuai status/kamera kasus aktif terlebih dahulu
+    matched_img = (session_case or {}).get("snapshot")
+    if not matched_img:
+        for cam_num, st in [(1, cam1_raw), (2, cam2_raw)]:
+            if cam_num_filter is not None and cam_num != cam_num_filter:
+                continue
+            for b in (st.get("bags") or []):
+                if (b.get("code") or "").strip() == bag_code and b.get("snapshot"):
+                    matched_img = b.get("snapshot")
+                    break
+            if matched_img:
+                break
+    if not matched_img:
+        matched_img = _find_abandoned_snapshot(bag_code)
+
     images = [matched_img] if matched_img else []
 
-    # Susun informasi kejadian asli dari SESSION_CASES / detektor / CSV log
-    default_cam = "Kamera 02" if "(B)" in bag_code else "Kamera 01"
-    default_loc = "Perpustakaan Lt. 1" if default_cam == "Kamera 02" else "Kantin Utama"
-
-    cam_name = (
-        (session_case or {}).get("camera_id")
-        or (latest_log.get("kamera") if latest_log else "")
-        or default_cam
-    )
-    loc_name = (
-        (session_case or {}).get("location")
-        or (latest_log.get("lokasi") if latest_log else "")
-        or default_loc
-    )
-    waktu_kejadian = (
-        (session_case or {}).get("waktu_tampil")
-        or (latest_log.get("waktu_tampil") if latest_log else "")
-        or format_waktu_asli()
-    )
-
-    dur_val = (session_case or {}).get("duration_s")
-    if dur_val is not None:
-        dur_int = int(dur_val)
-        durasi_tampil = f"{dur_int // 60:02d}:{dur_int % 60:02d} menit" if dur_int >= 60 else f"{dur_int} detik"
-    elif latest_log.get("terpisah_3m_s") not in (None, "", "-"):
-        durasi_tampil = f"{latest_log.get('terpisah_3m_s')} detik"
-    elif latest_log.get("terpisah_2m_s") not in (None, "", "-"):
-        durasi_tampil = f"{latest_log.get('terpisah_2m_s')} detik"
+    if session_case:
+        cam_name = session_case.get("camera_id") or "Kamera 01"
+        loc_name = session_case.get("location") or ("Perpustakaan Lt. 1" if "02" in cam_name else "Kantin Utama")
+        waktu_kejadian = session_case.get("waktu_tampil") or format_waktu_asli()
+        durasi_tampil = _format_durasi_label(session_case.get("duration_s") or 0)
+        status_deteksi = (session_case.get("state") or "TEMP_UNATTENDED").upper()
+        status_deteksi_label = session_case.get("state_label") or status_deteksi
+        status_awal = session_case.get("penanganan") or session_case.get("status") or "Baru"
     else:
-        durasi_tampil = "-"
-
-    status_awal = (
-        (session_case or {}).get("status")
-        or (_normalize_case_status(latest_log.get("kejadian")) if latest_log else "Baru")
-    )
+        cam_name = (latest_log.get("kamera") if latest_log else "") or ("Kamera 02" if cam_num_filter == 2 else "Kamera 01")
+        loc_name = (latest_log.get("lokasi") if latest_log else "") or ("Perpustakaan Lt. 1" if "02" in cam_name else "Kantin Utama")
+        waktu_kejadian = (latest_log.get("waktu_tampil") if latest_log else "") or format_waktu_asli()
+        if latest_log.get("terpisah_3m_s") not in (None, "", "-"):
+            durasi_tampil = f"{latest_log.get('terpisah_3m_s')} detik"
+        elif latest_log.get("terpisah_2m_s") not in (None, "", "-"):
+            durasi_tampil = f"{latest_log.get('terpisah_2m_s')} detik"
+        else:
+            durasi_tampil = "0 detik"
+        status_deteksi = req_state or "TEMP_UNATTENDED"
+        status_deteksi_label = status_deteksi
+        status_awal = _normalize_case_status(latest_log.get("kejadian")) if latest_log else "Baru"
 
     return render_template(
         'detail_kejadian.html',
         user=current_user,
         bag_code=bag_code,
+        case_key=(session_case or {}).get("case_key", case_key),
         logs=logs,
         images=images,
         latest_log=latest_log,
@@ -541,6 +665,8 @@ def detail_kejadian():
         loc_name=loc_name,
         waktu_kejadian=waktu_kejadian,
         durasi_tampil=durasi_tampil,
+        status_deteksi=status_deteksi,
+        status_deteksi_label=status_deteksi_label,
         status_awal=status_awal,
         waktu_sekarang=format_waktu_asli()
     )
@@ -674,6 +800,7 @@ def api_review():
         same_bag = (bag_code in ("ALL", "")) or (case_item["id_tas"] == bag_code)
         if same_bag and case_item["status"] in ("Baru", "Sedang ditangani"):
             _ensure_case_tracking(case_item)
+            case_item["penanganan"] = label_status
             case_item["status"] = label_status
             case_item["waktu_tampil"] = waktu_klik
             case_item["progress_step"] = max(case_item["progress_step"], step_by_decision[decision])
@@ -692,8 +819,7 @@ def api_review():
                 "catatan": catatan or "-",
                 "foto": saved_foto_url,
             })
-            if bag_code not in ("ALL", ""):
-                break
+            
                 
     fieldnames = [
         "waktu_video_s", "id_tas", "jenis", "kejadian",
