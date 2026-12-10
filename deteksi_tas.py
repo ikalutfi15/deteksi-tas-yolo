@@ -12,7 +12,7 @@ import numpy as np
 from ultralytics import YOLO
 
 # ===================== PENGATURAN =====================
-SOURCE = "video_uji16.mp4"    # 0 = webcam, atau path video / URL RTSP
+SOURCE = "video_uji18.mp4"    # 0 = webcam, atau path video / URL RTSP
 
 # --- Model ---
 MODEL_PATH = "yolov8n.pt"     # model untuk ORANG (dilacak setiap frame)
