@@ -22,7 +22,7 @@ if ROOT_DIR not in sys.path:
 
 os.chdir(ROOT_DIR)
 
-from deteksi_tas import DetectionService, SAVE_DIR, LOG_PATH
+from deteksi_tas_yolov11 import DetectionService, SAVE_DIR, LOG_PATH
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'kunci-rahasia-skripsi-ta'
@@ -434,7 +434,7 @@ def generate_frames(cam_id=1):
         if frame_bytes is not None:
             yield (b'--frame\r\n'
                    b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
-        time.sleep(0.03)
+        time.sleep(0.05)
 
 
 @app.route('/', methods=['GET', 'POST'])
