@@ -17,9 +17,10 @@ SOURCE = "video_uji18.mp4"    # 0 = webcam, atau path video / URL RTSP
 # --- Model ---
 MODEL_PATH = "yolo26n.pt"     # model untuk ORANG (dilacak setiap frame)
 BAG_MODEL_PATH = "yolo26s.pt" # model untuk TAS. Lebih besar = lebih peka. Boleh diisi sama dengan MODEL_PATH
-IMGSZ = 480                   # ukuran gambar untuk orang
-BAG_IMGSZ = 480               # ukuran gambar untuk tas. Naikkan ke 960 bila tas kecil/jauh sering terlewat (lebih lambat)
-BAG_EVERY = 2                 # deteksi tas setiap N frame (tas bergerak pelan; naikkan bila terlalu lambat)
+IMGSZ = 256                   # ukuran gambar untuk orang
+BAG_IMGSZ = 256               # ukuran gambar untuk tas. Naikkan ke 960 bila tas kecil/jauh sering terlewat (lebih lambat)
+BAG_EVERY = 4                 # deteksi tas setiap N frame (tas bergerak pelan; naikkan bila terlalu lambat)
+DETECT_EVERY = 4              # jalankan person_model.track setiap N frame agar tidak slow-mo
 
 # --- Ambang keyakinan ---
 CONF_PERSON = 0.35            # ambang untuk orang BARU
@@ -943,6 +944,7 @@ class DetectionService:
         tracker_cfg = make_tracker_cfg(round(TRACK_BUFFER_S * fps), out_path=tracker_out)
 
         S, frame_idx, last_t = None, 0, None
+        persons, ghost_persons = [], []
 
         try:
             while True:
@@ -960,6 +962,25 @@ class DetectionService:
                         S = None
                         continue
                     break
+                if frame.shape[1] > 640:
+                    scale = 640 / frame.shape[1]
+                    frame = cv2.resize(frame, (640, int(frame.shape[0] * scale)))
+                
+                if is_file:
+                    target_dt = 1.0 / max(fps, 1.0)
+                    if not hasattr(self, "_loop_start_wall") or frame_idx == 0:
+                        self._loop_start_wall = time.perf_counter()
+                    expected_elapsed = (frame_idx + 1) * target_dt
+                    actual_elapsed = time.perf_counter() - self._loop_start_wall
+                    if expected_elapsed - actual_elapsed > 0.002:
+                        time.sleep(min(expected_elapsed - actual_elapsed, 0.05))
+                    elif actual_elapsed - expected_elapsed > target_dt * 2:
+                        # Kejar ketertinggalan frame agar tidak slow-mo
+                        skip_n = min(int((actual_elapsed - expected_elapsed) / target_dt), 3)
+                        for _ in range(skip_n):
+                            if not cap.grab():
+                                break
+                            frame_idx += 1
 
                 t = frame_idx / fps if is_file else time.time()
                 n_frame = frame_idx
@@ -981,28 +1002,29 @@ class DetectionService:
                             S.counts[dec] += 1
                             log_event(t, b, "KEPUTUSAN_" + dec, log_path=log_path, camera_id=self.camera_id, location=self.location)
 
-                r = person_model.track(
-                    frame, persist=True, tracker=tracker_cfg,
-                    classes=[PERSON_CLASS], conf=conf_person_min,
-                    imgsz=IMGSZ, verbose=False,
-                )[0]
+                if n_frame % DETECT_EVERY == 0:
+                    r = person_model.track(
+                        frame, persist=True, tracker=tracker_cfg,
+                        classes=[PERSON_CLASS], conf=conf_person_min,
+                        imgsz=IMGSZ, verbose=False,
+                    )[0]
 
-                person_dets = []
-                if r.boxes is not None and r.boxes.id is not None:
-                    for box, tid, cf in zip(r.boxes.xyxy.cpu().numpy(),
-                                            r.boxes.id.cpu().numpy().astype(int),
-                                            r.boxes.conf.cpu().numpy()):
-                        thr = CONF_PERSON_TRACKED if S.pm.known(int(tid)) else CONF_PERSON
-                        if cf >= thr:
-                            person_dets.append((int(tid), box))
+                    person_dets = []
+                    if r.boxes is not None and r.boxes.id is not None:
+                        for box, tid, cf in zip(r.boxes.xyxy.cpu().numpy(),
+                                                r.boxes.id.cpu().numpy().astype(int),
+                                                r.boxes.conf.cpu().numpy()):
+                            thr = CONF_PERSON_TRACKED if S.pm.known(int(tid)) else CONF_PERSON
+                            if cf >= thr:
+                                person_dets.append((int(tid), box))
 
-                persons, ghost_persons, relink_ev, reid_ev, new_ev = S.pm.resolve(person_dets, t, frame)
-                for ev in relink_ev:
-                    log_relink(ev, log_id_path=log_id_path)
-                for ev in reid_ev:
-                    log_reid(ev, log_id_path=log_id_path)
-                for ev in new_ev:
-                    log_new_id(ev, log_id_path=log_id_path)
+                    persons, ghost_persons, relink_ev, reid_ev, new_ev = S.pm.resolve(person_dets, t, frame)
+                    for ev in relink_ev:
+                        log_relink(ev, log_id_path=log_id_path)
+                    for ev in reid_ev:
+                        log_reid(ev, log_id_path=log_id_path)
+                    for ev in new_ev:
+                        log_new_id(ev, log_id_path=log_id_path)
 
                 if n_frame % BAG_EVERY == 0:
                     seen = associate_bags(S, detect_bags(bag_model, frame), persons, t)
@@ -1098,7 +1120,7 @@ class DetectionService:
                 active_person_ids = {pid for pid, _ in persons}
                 active_bag_count = sum(1 for b in visible if b.review != "FALSE_ALARM")
 
-                ok_jpg, buf = cv2.imencode(".jpg", out)
+                ok_jpg, buf = cv2.imencode(".jpg", out, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
                 with self.lock:
                     self.session = S
                     self.last_t = last_t
@@ -1127,9 +1149,9 @@ if __name__ == "__main__":
         location="Kantin Utama",
     )
     service.start()
-    print("Jendela YOLOv26 dibuka. Tekan 'q' pada jendela video atau Ctrl+C di terminal untuk berhenti.")
+    print("Jendela YOLOv11 dibuka. Tekan 'q' pada jendela video atau Ctrl+C di terminal untuk berhenti.")
 
-    window_name = "Deteksi Tas - YOLOv26"
+    window_name = "Deteksi Tas - YOLOv11"
     try:
         while True:
             jpg_bytes = service.get_frame()

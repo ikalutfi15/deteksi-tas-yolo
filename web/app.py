@@ -28,7 +28,7 @@ if ROOT_DIR not in sys.path:
 
 os.chdir(ROOT_DIR)
 
-from deteksi_tas_yolov11 import DetectionService, SAVE_DIR, LOG_PATH
+from deteksi_tas_yolov26 import DetectionService, SAVE_DIR, LOG_PATH
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'kunci-rahasia-skripsi-ta'
