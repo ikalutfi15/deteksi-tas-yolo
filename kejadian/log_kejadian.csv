@@ -1525,3 +1525,74 @@ waktu_video_s,id_tas,jenis,kejadian,jarak_penjaga_m,terpisah_2m_s,terpisah_3m_s
 8.0,01(B),suitcase,TEMP_UNATTENDED,3.35,0.0,0.0,04 Dec 2026 20:37,Kamera 02,Perpustakaan Lt. 1
 8.1,00(A),suitcase,ATTENDED,0.0,0.0,0.0,04 Dec 2026 20:37,Kamera 02,Perpustakaan Lt. 1
 8.1,01(B),suitcase,ATTENDED,0.0,0.0,0.0,04 Dec 2026 20:37,Kamera 02,Perpustakaan Lt. 1
+34.5,01(B),backpack,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:27,Kamera 02,Perpustakaan Lt. 1
+1797320707.8,00(A),suitcase,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:45,Kamera 01,Kantin Utama
+1797320712.8,00(A),suitcase,SUSPICIOUS,,5.0,5.0,15 Dec 2026 14:45,Kamera 01,Kantin Utama
+1797320757.1,00(A),suitcase,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:45,Kamera 01,Kantin Utama
+1797320762.4,00(A),suitcase,SUSPICIOUS,4.53,5.2,1.9,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320762.9,00(B),suitcase,TEMP_UNATTENDED,4.68,0.0,0.0,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320767.3,00(C),suitcase,TEMP_UNATTENDED,2.51,0.0,0.0,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320767.7,00(A),suitcase,TEMP_UNATTENDED,3.61,0.0,0.0,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320768.2,00(B),suitcase,SUSPICIOUS,3.32,5.3,1.0,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320772.4,00(C),suitcase,SUSPICIOUS,,5.2,0.0,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320772.4,00(D),suitcase,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320772.4,00(E),suitcase,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320775.2,00(A),suitcase,SUSPICIOUS,,5.0,5.0,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320777.6,00(B),suitcase,ATTENDED,1.36,0.0,0.0,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320777.6,00(D),suitcase,SUSPICIOUS,3.24,5.2,5.2,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320777.6,00(E),suitcase,SUSPICIOUS,3.57,5.2,5.2,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320778.1,00(B),suitcase,TEMP_UNATTENDED,2.75,0.0,0.0,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+1797320779.8,00(C),suitcase,ATTENDED,1.91,0.0,0.0,15 Dec 2026 14:46,Kamera 01,Kantin Utama
+34.5,01(B),backpack,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:47,Kamera 02,Perpustakaan Lt. 1
+39.6,01(B),backpack,SUSPICIOUS,,5.1,5.1,15 Dec 2026 14:47,Kamera 02,Perpustakaan Lt. 1
+44.6,01(B),backpack,ABANDONED,,10.1,10.1,15 Dec 2026 14:48,Kamera 02,Perpustakaan Lt. 1
+34.5,01(B),backpack,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:49,Kamera 02,Perpustakaan Lt. 1
+39.6,01(B),backpack,SUSPICIOUS,,5.1,5.1,15 Dec 2026 14:50,Kamera 02,Perpustakaan Lt. 1
+44.6,01(B),backpack,ABANDONED,,10.1,10.1,15 Dec 2026 14:50,Kamera 02,Perpustakaan Lt. 1
+1797321061.9,00(A),backpack,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321067.2,00(A),backpack,SUSPICIOUS,3.1,5.3,5.3,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321068.0,00(B),suitcase,TEMP_UNATTENDED,2.46,0.0,0.0,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321068.8,00(C),suitcase,TEMP_UNATTENDED,2.53,0.0,0.0,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321072.1,00(A),backpack,ABANDONED,3.1,10.3,10.3,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321073.6,00(B),suitcase,SUSPICIOUS,2.53,5.6,0.0,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321074.0,00(C),suitcase,SUSPICIOUS,2.53,5.2,0.0,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321096.4,00(A),suitcase,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321096.4,00(B),backpack,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321101.5,00(A),suitcase,SUSPICIOUS,2.07,5.1,0.0,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321101.5,00(B),suitcase,SUSPICIOUS,2.41,5.1,0.0,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321105.5,00(C),suitcase,TEMP_UNATTENDED,3.2,0.0,0.0,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321110.7,00(C),suitcase,SUSPICIOUS,3.03,5.2,5.2,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321115.5,00(C),suitcase,ABANDONED,3.08,10.0,10.0,15 Dec 2026 14:51,Kamera 01,Kantin Utama
+1797321121.0,01(A),suitcase,TEMP_UNATTENDED,2.88,0.0,0.0,15 Dec 2026 14:52,Kamera 01,Kantin Utama
+1797321122.2,01(A),suitcase,ATTENDED,1.59,0.0,0.0,15 Dec 2026 14:52,Kamera 01,Kantin Utama
+1797321122.6,01(A),suitcase,TEMP_UNATTENDED,3.12,0.0,0.0,15 Dec 2026 14:52,Kamera 01,Kantin Utama
+34.5,01(B),backpack,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:52,Kamera 02,Perpustakaan Lt. 1
+39.6,01(B),backpack,SUSPICIOUS,,5.1,5.1,15 Dec 2026 14:53,Kamera 02,Perpustakaan Lt. 1
+44.6,01(B),backpack,ABANDONED,,10.1,10.1,15 Dec 2026 14:53,Kamera 02,Perpustakaan Lt. 1
+1797321219.2,00(A),suitcase,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321220.5,00(B),suitcase,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321224.3,00(A),suitcase,SUSPICIOUS,,5.1,5.1,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321224.3,00(C),suitcase,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321224.3,00(D),suitcase,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321225.6,00(B),suitcase,SUSPICIOUS,,5.1,5.1,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321229.5,00(A),suitcase,ABANDONED,,10.3,10.3,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321229.5,00(C),suitcase,SUSPICIOUS,,5.2,5.2,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321229.5,00(D),suitcase,SUSPICIOUS,,5.2,5.2,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321230.6,00(B),suitcase,ABANDONED,,10.1,10.1,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321230.6,00(C),handbag,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321234.7,00(D),suitcase,ABANDONED,,10.3,10.3,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321236.3,00(C),suitcase,SUSPICIOUS,,5.2,5.2,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321236.7,00(A),suitcase,SUSPICIOUS,2.05,17.5,0.0,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321236.7,00(C),suitcase,ATTENDED,0.73,0.0,0.0,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321237.1,00(A),suitcase,ATTENDED,1.99,0.0,0.0,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321238.3,00(A),suitcase,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+1797321238.7,00(C),suitcase,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:53,Kamera 01,Kantin Utama
+34.5,01(B),backpack,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:55,Kamera 02,Perpustakaan Lt. 1
+39.6,01(B),backpack,SUSPICIOUS,,5.1,5.1,15 Dec 2026 14:55,Kamera 02,Perpustakaan Lt. 1
+44.6,01(B),backpack,ABANDONED,,10.1,10.1,15 Dec 2026 14:56,Kamera 02,Perpustakaan Lt. 1
+34.5,01(B),backpack,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 14:58,Kamera 02,Perpustakaan Lt. 1
+39.6,01(B),backpack,SUSPICIOUS,,5.1,5.1,15 Dec 2026 14:58,Kamera 02,Perpustakaan Lt. 1
+44.6,01(B),backpack,ABANDONED,,10.1,10.1,15 Dec 2026 14:58,Kamera 02,Perpustakaan Lt. 1
+34.5,01(B),backpack,TEMP_UNATTENDED,,0.0,0.0,15 Dec 2026 15:04,Kamera 02,Perpustakaan Lt. 1
+39.6,01(B),backpack,SUSPICIOUS,,5.1,5.1,15 Dec 2026 15:04,Kamera 02,Perpustakaan Lt. 1
+44.6,01(B),backpack,ABANDONED,,10.1,10.1,15 Dec 2026 15:05,Kamera 02,Perpustakaan Lt. 1

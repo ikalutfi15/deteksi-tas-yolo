@@ -15,6 +15,12 @@ from flask_login import (
 import numpy as np
 from flask.json.provider import DefaultJSONProvider
 
+from urllib.parse import quote
+
+CCTV_USER = quote("ikalutfianir@gmail.com", safe="")
+CCTV_PASS = quote("Ika*2025", safe="")
+CCTV_IP = "10.100.174.61"
+
 WEB_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.abspath(os.path.join(WEB_DIR, ".."))
 if ROOT_DIR not in sys.path:
@@ -49,7 +55,7 @@ login_manager.login_view = 'login'
 
 # Dua kamera: Kamera 01 (video_uji16.mp4) dan Kamera 02 (video_uji10.mp4)
 detector_cam1 = DetectionService(
-    source="video_uji16.mp4",
+    source="rtsp://10.100.174.61:554/live/ch00_1",
     base_dir=ROOT_DIR,
     camera_id="Kamera 01",
     location="Kantin Utama",
