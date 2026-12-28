@@ -1,13 +1,16 @@
 import csv
 import math
 import os
+import re
 import string
+import subprocess
 import threading
 import time
 from collections import Counter
 from datetime import datetime, timedelta
 
 import cv2
+import imageio_ffmpeg
 import numpy as np
 from ultralytics import YOLO
 
@@ -18,15 +21,15 @@ SOURCE = "video_uji18.mp4"    # 0 = webcam, atau path video / URL RTSP
 MODEL_PATH = "yolo26n.pt"     # model untuk ORANG (dilacak setiap frame)
 BAG_MODEL_PATH = "yolo26s.pt" # model untuk TAS. Lebih besar = lebih peka. Boleh diisi sama dengan MODEL_PATH
 IMGSZ = 256                   # ukuran gambar untuk orang
-BAG_IMGSZ = 256               # ukuran gambar untuk tas. Naikkan ke 960 bila tas kecil/jauh sering terlewat (lebih lambat)
-BAG_EVERY = 4                 # deteksi tas setiap N frame (tas bergerak pelan; naikkan bila terlalu lambat)
+BAG_IMGSZ = 640               # ukuran gambar untuk tas. Naikkan ke 960 bila tas kecil/jauh sering terlewat (lebih lambat)
+BAG_EVERY = 2                 # deteksi tas setiap N frame (tas bergerak pelan; naikkan bila terlalu lambat)
 DETECT_EVERY = 4              # jalankan person_model.track setiap N frame agar tidak slow-mo
 
 # --- Ambang keyakinan ---
 CONF_PERSON = 0.35            # ambang untuk orang BARU
 CONF_PERSON_TRACKED = 0.20    # ambang lebih longgar untuk orang yang identitasnya sudah dikenal
-CONF_BAG_MIN = 0.12           # ambang terendah tas yang masih dipertimbangkan
-CONF_BAG_STRONG = 0.35        # tas dengan keyakinan >= ini dianggap yakin
+CONF_BAG_MIN = 0.06           # ambang terendah tas yang masih dipertimbangkan
+CONF_BAG_STRONG = 0.25        # tas dengan keyakinan >= ini dianggap yakin
 PERSON_CLASS = 0
 BAG_CLASSES = {24: "backpack", 26: "handbag", 28: "suitcase"}
 
@@ -45,14 +48,14 @@ PIXELS_PER_METER = None     # None = pakai tinggi orang otomatis
 
 # --- Pelacakan tas ---
 MOVE_PX = 25          # geser > ini (piksel) = tas dianggap bergerak/dibawa
-MATCH_PX = 90         # jarak maks (piksel) menyambung deteksi ke tas yang sudah ada
-MATCH_IOU = 0.20      # atau tumpang tindih minimum dengan tas yang sudah ada
+MATCH_PX = 120         # jarak maks (piksel) menyambung deteksi ke tas yang sudah ada
+MATCH_IOU = 0.15      # atau tumpang tindih minimum dengan tas yang sudah ada
 BAG_MEMORY_S = 60.0   # detik; tas tak terlihat selama ini baru dilupakan statusnya (ID-nya tetap dicadangkan)
-GHOST_DRAW = 3.0      # detik; kotak tas yang sesaat tak terdeteksi tetap digambar
+GHOST_DRAW = 8.0      # detik; kotak tas yang sesaat tak terdeteksi tetap digambar
 BAG_CONFIRM_S = 1.0   # s. tas baru diberi ID setelah terdeteksi selama ini di tempat yang sama
-BAG_WEAK_WEIGHT = 0.25# deteksi lemah (keyakinan rendah dan tidak di badan orang) dihitung seperempat, jadi butuh ~4x lebih lama
+BAG_WEAK_WEIGHT = 0.5 # deteksi lemah (keyakinan rendah dan tidak di badan orang) dihitung seperempat, jadi butuh ~4x lebih lama
 BAG_DUP_IOU = 0.5     # dua kotak tas yang menumpuk >= ini dianggap tas yang sama
-BAG_MIN_PX = 12       # kotak tas lebih kecil dari ini (lebar atau tinggi) diabaikan
+BAG_MIN_PX = 8        # kotak tas lebih kecil dari ini (lebar atau tinggi) diabaikan
 BAG_MAX_FRAC = 0.35   # kotak tas lebih besar dari ini x luas layar diabaikan
 
 # --- Kesinambungan identitas orang (mengatasi identity switch) ---
@@ -107,6 +110,134 @@ PERSON_COLOR = (255, 140, 0)
 BAG_COLOR = (0, 165, 255)
 GRAY = (130, 130, 130)
 FONT = cv2.FONT_HERSHEY_SIMPLEX
+
+
+def _probe_stream_size(ffmpeg_exe, url, default_w=640, default_h=360, default_fps=12.0):
+    try:
+        p = subprocess.run(
+            [
+                ffmpeg_exe,
+                "-user_agent", "Mozilla/5.0",
+                "-i", url,
+                "-t", "1",
+                "-f", "null", "-",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        m = re.search(r"(\d{2,4})x(\d{2,4})", p.stderr)
+        w = int(m.group(1)) if m else default_w
+        h = int(m.group(2)) if m else default_h
+        fm = re.search(r"(\d+(?:\.\d+)?)\s*fps", p.stderr)
+        fps = float(fm.group(1)) if fm else default_fps
+        return w, h, fps
+    except Exception:
+        return default_w, default_h, default_fps
+
+
+def _read_exact(pipe, nbytes):
+    if pipe is None:
+        return None
+    chunks = []
+    remaining = nbytes
+    while remaining > 0:
+        chunk = pipe.read(remaining)
+        if not chunk:
+            return None
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+
+class LatestFrameReader:
+    def __init__(self, source, resolver=None, target_fps=12):
+        self.source = source
+        self.resolver = resolver
+        self.target_fps = target_fps
+        self.ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        self.lock = threading.Lock()
+        self.latest_frame = None
+        self.fps = float(target_fps)
+        self.stop_event = threading.Event()
+        self.proc = None
+        self.thread = threading.Thread(target=self._worker, daemon=True)
+        self.thread.start()
+
+    def _spawn(self, url):
+        w, h, src_fps = _probe_stream_size(self.ffmpeg_exe, url, default_fps=self.target_fps)
+        if w > 640:
+            scale = 640 / w
+            w = 640
+            h = max(int(h * scale), 1)
+        self.fps = min(float(src_fps or self.target_fps), float(self.target_fps))
+        cmd = [
+            self.ffmpeg_exe,
+            "-loglevel", "error",
+            "-fflags", "nobuffer",
+            "-flags", "low_delay",
+            "-user_agent", "Mozilla/5.0",
+            "-i", url,
+            "-vf", f"fps={self.target_fps},scale={w}:{h}",
+            "-f", "rawvideo",
+            "-pix_fmt", "bgr24",
+            "-",
+        ]
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        return w, h
+
+    def _kill_proc(self):
+        if self.proc is not None:
+            try:
+                self.proc.kill()
+            except Exception:
+                pass
+            try:
+                self.proc.wait(timeout=2)
+            except Exception:
+                pass
+            self.proc = None
+
+    def _worker(self):
+        url = self.source
+        frame_bytes = 0
+        w = h = 0
+        while not self.stop_event.is_set():
+            if self.proc is None or self.proc.poll() is not None:
+                self._kill_proc()
+                if callable(self.resolver):
+                    refreshed = self.resolver()
+                    if refreshed:
+                        url = refreshed
+                if not url:
+                    time.sleep(2.0)
+                    continue
+                try:
+                    w, h = self._spawn(url)
+                    frame_bytes = w * h * 3
+                except Exception:
+                    time.sleep(2.5)
+                    continue
+
+            raw = _read_exact(self.proc.stdout, frame_bytes)
+            if not raw:
+                self._kill_proc()
+                time.sleep(1.5)
+                continue
+
+            frame = np.frombuffer(raw, dtype=np.uint8).reshape((h, w, 3)).copy()
+            with self.lock:
+                self.latest_frame = frame
+
+    def read(self):
+        with self.lock:
+            frame = self.latest_frame
+            self.latest_frame = None
+        return (frame is not None), frame
+
+    def release(self):
+        self.stop_event.set()
+        self._kill_proc()
 
 
 def index_to_letter(idx):
@@ -844,12 +975,14 @@ class DetectionService:
         camera_id="Kamera 01",
         location="Kantin Utama",
         tracker_name="bytetrack_kampus.yaml",
+        source_resolver=None,
     ):
         self.source = source
         self.base_dir = os.path.abspath(base_dir)
         self.camera_id = camera_id
         self.location = location
         self.tracker_name = tracker_name
+        self.source_resolver = source_resolver
         self.lock = threading.Lock()
         self.running = False
         self.thread = None
@@ -922,21 +1055,29 @@ class DetectionService:
         bag_model = YOLO(self._resolve_path(BAG_MODEL_PATH))
 
         src = self._resolve_path(self.source)
-        cap = cv2.VideoCapture(src)
-        if not cap.isOpened():
-            placeholder = make_placeholder_frame(
-                f"{self.camera_id} - Sumber Tidak Terbuka",
-                f"File/Kamera: {self.source}"
-            )
-            with self.lock:
-                self.latest_jpeg = placeholder
-                self.running = False
-            return
-
+        is_http = isinstance(src, str) and src.lower().startswith(("http://", "https://"))
         is_file = isinstance(src, str) and not src.lower().startswith(("rtsp", "http"))
-        fps = cap.get(cv2.CAP_PROP_FPS)
-        if not fps or fps <= 0:
-            fps = 25.0
+
+        cap = None
+        reader = None
+        if is_http:
+            reader = LatestFrameReader(src, resolver=self.source_resolver, target_fps=12)
+            fps = float(reader.fps or 12.0)
+        else:
+            cap = cv2.VideoCapture(src)
+            if not cap.isOpened():
+                placeholder = make_placeholder_frame(
+                    f"{self.camera_id} - Sumber Tidak Terbuka",
+                    f"File/Kamera: {self.source}"
+                )
+                with self.lock:
+                    self.latest_jpeg = placeholder
+                    self.running = False
+                return
+            fps = cap.get(cv2.CAP_PROP_FPS)
+            if not fps or fps <= 0:
+                fps = 25.0
+
         with self.lock:
             self.fps = float(fps)
 
@@ -954,19 +1095,26 @@ class DetectionService:
                     decisions = list(self.pending_decisions)
                     self.pending_decisions.clear()
 
-                ok, frame = cap.read()
-                if not ok:
-                    if is_file:
-                        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                        frame_idx = 0
-                        S = None
+                if is_http:
+                    ok, frame = reader.read()
+                    if not ok or frame is None:
+                        time.sleep(0.05)
                         continue
-                    break
+                else:
+                    ok, frame = cap.read()
+                    if not ok:
+                        if is_file and cap is not None:
+                            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                            frame_idx = 0
+                            S = None
+                            continue
+                        break
+
                 if frame.shape[1] > 640:
                     scale = 640 / frame.shape[1]
                     frame = cv2.resize(frame, (640, int(frame.shape[0] * scale)))
-                
-                if is_file:
+
+                if is_file and cap is not None:
                     target_dt = 1.0 / max(fps, 1.0)
                     if not hasattr(self, "_loop_start_wall") or frame_idx == 0:
                         self._loop_start_wall = time.perf_counter()
@@ -975,7 +1123,6 @@ class DetectionService:
                     if expected_elapsed - actual_elapsed > 0.002:
                         time.sleep(min(expected_elapsed - actual_elapsed, 0.05))
                     elif actual_elapsed - expected_elapsed > target_dt * 2:
-                        # Kejar ketertinggalan frame agar tidak slow-mo
                         skip_n = min(int((actual_elapsed - expected_elapsed) / target_dt), 3)
                         for _ in range(skip_n):
                             if not cap.grab():
@@ -1059,7 +1206,6 @@ class DetectionService:
                     if bag.review != "FALSE_ALARM":
                         counts[bag.state] += 1
 
-                    # 1x screenshot per transisi status: TEMP_UNATTENDED -> SUSPICIOUS -> ABANDONED
                     if bag.state in ("TEMP_UNATTENDED", "SUSPICIOUS", "ABANDONED") and bag.review is None:
                         if bag.state not in bag.captured_states:
                             bag.captured_states.add(bag.state)
@@ -1116,7 +1262,6 @@ class DetectionService:
                         "image": fname,
                     })
 
-                # Jumlah orang & tas aktif yang benar-benar terdeteksi pada frame saat ini
                 active_person_ids = {pid for pid, _ in persons}
                 active_bag_count = sum(1 for b in visible if b.review != "FALSE_ALARM")
 
@@ -1134,12 +1279,16 @@ class DetectionService:
                         self.latest_jpeg = buf.tobytes()
 
         finally:
-            cap.release()
+            if reader is not None:
+                reader.release()
+            if cap is not None:
+                cap.release()
             with self.lock:
                 self.running = False
             if S is not None:
                 write_report(S, last_t if last_t is not None else S.t0,
                              "service dihentikan", report_dir=report_dir, source=self.source)
+
 
 if __name__ == "__main__":
     service = DetectionService(

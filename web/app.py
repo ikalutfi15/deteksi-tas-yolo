@@ -1,6 +1,7 @@
 import csv
 import os
 import sys
+import subprocess
 import time
 from datetime import datetime
 from flask import (
@@ -20,6 +21,32 @@ from urllib.parse import quote
 CCTV_USER = quote("ikalutfianir@gmail.com", safe="")
 CCTV_PASS = quote("Ika*2025", safe="")
 CCTV_IP = "10.100.174.61"
+
+YOUTUBE_LIVE_URL = "https://youtube.com/live/VX3xQGaIpuk?feature=share"
+FALLBACK_CAM1 = ""  # kosongkan karena RTSP 10.100.174.61 itu CCTV lama
+
+
+def resolve_youtube_stream_url(watch_url: str, fallback: str = "") -> str:
+    try:
+        out = subprocess.check_output(
+            [
+                sys.executable,
+                "-m",
+                "yt_dlp",
+                "-g",
+                "-f",
+                "best[protocol^=m3u8]/best",
+                "--no-warnings",
+                watch_url,
+            ],
+            text=True,
+            timeout=20,
+        )
+        lines = [line.strip() for line in out.splitlines() if line.strip()]
+        return lines[0] if lines else fallback
+    except Exception as e:
+        print("[YT-DLP ERROR]", e)
+        return fallback
 
 WEB_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.abspath(os.path.join(WEB_DIR, ".."))
@@ -53,13 +80,17 @@ db = SQLAlchemy(app)
 login_manager = LoginManager(app)
 login_manager.login_view = 'login'
 
-# Dua kamera: Kamera 01 (video_uji16.mp4) dan Kamera 02 (video_uji10.mp4)
+# Dua kamera: Kamera 01 (YouTube Live / EZVIZ C6N G1) dan Kamera 02 (video_uji10.mp4)
+cam1_source = resolve_youtube_stream_url(YOUTUBE_LIVE_URL, FALLBACK_CAM1)
+print("[CAM1 SOURCE]", cam1_source)
+
 detector_cam1 = DetectionService(
-    source="rtsp://10.100.174.61:554/live/ch00_1",
+    source=cam1_source,
     base_dir=ROOT_DIR,
     camera_id="Kamera 01",
     location="Kantin Utama",
     tracker_name="bytetrack_cam1.yaml",
+    source_resolver=lambda: resolve_youtube_stream_url(YOUTUBE_LIVE_URL, FALLBACK_CAM1),
 )
 detector_cam2 = DetectionService(
     source="video_uji10.mp4",
