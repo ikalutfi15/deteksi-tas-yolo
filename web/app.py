@@ -15,6 +15,7 @@ from flask_login import (
     login_required, logout_user, current_user
 )
 from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
 import numpy as np
 from flask.json.provider import DefaultJSONProvider
 
@@ -83,6 +84,20 @@ db = SQLAlchemy(app)
 login_manager = LoginManager(app)
 login_manager.login_view = 'login'
 
+AVATAR_DIR = os.path.join(WEB_DIR, 'static', 'avatars')
+os.makedirs(AVATAR_DIR, exist_ok=True)
+ALLOWED_AVATAR_EXT = {'.png', '.jpg', '.jpeg', '.webp'}
+
+
+def _user_initials(name: str) -> str:
+    parts = [p for p in (name or '').strip().split() if p]
+    if not parts:
+        return 'SP'
+    if len(parts) == 1:
+        return parts[0][:2].upper()
+    return (parts[0][0] + parts[-1][0]).upper()
+
+
 # Dua kamera: Kamera 01 (YouTube Live / EZVIZ C6N G1) dan Kamera 02 (video_uji10.mp4)
 cam1_source = resolve_youtube_stream_url(YOUTUBE_LIVE_URL, FALLBACK_CAM1)
 print("[CAM1 SOURCE]", cam1_source)
@@ -137,6 +152,7 @@ class User(UserMixin, db.Model):
     email = db.Column(db.String(120), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), nullable=False, default='satpam')
+    avatar_filename = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     def set_password(self, raw_password: str):
@@ -162,6 +178,13 @@ with app.app_context():
 
     db.create_all()
 
+    inspector = db.inspect(db.engine)
+    if inspector.has_table('user'):
+        existing_cols = {c['name'] for c in inspector.get_columns('user')}
+        if 'avatar_filename' not in existing_cols:
+            db.session.execute(db.text('ALTER TABLE user ADD COLUMN avatar_filename VARCHAR(255)'))
+            db.session.commit()
+
     if not User.query.filter(db.func.lower(User.email) == 'satpam@kampus.ac.id').first():
         satpam_user = User(
             full_name='Petugas Satpam',
@@ -172,6 +195,20 @@ with app.app_context():
         satpam_user.set_password('satpam123')
         db.session.add(satpam_user)
         db.session.commit()
+
+
+@app.context_processor
+def inject_user_ui():
+    if getattr(current_user, 'is_authenticated', False):
+        avatar_url = (
+            url_for('static', filename=f'avatars/{current_user.avatar_filename}')
+            if current_user.avatar_filename else None
+        )
+        return {
+            'user_avatar_url': avatar_url,
+            'user_initials': _user_initials(current_user.full_name or current_user.username),
+        }
+    return {'user_avatar_url': None, 'user_initials': 'SP'}
 
 
 def ensure_detectors_started():
@@ -825,10 +862,114 @@ def kamera():
     return render_template('live_monitoring.html', user=current_user, summary=summary, waktu_sekarang=summary["waktu_sekarang"])
 
 
-@app.route('/pengaturan')
+@app.route('/pengaturan', methods=['GET', 'POST'])
 @login_required
 def pengaturan():
-    return redirect(url_for('dashboard'))
+    if request.method == 'POST':
+        action = (request.form.get('action') or 'profile').strip()
+
+        if action == 'profile':
+            new_name = _normalize_display_name(request.form.get('full_name', ''))
+            new_email = request.form.get('email', '').strip().lower()
+
+            if len(new_name) < 3:
+                flash('Nama lengkap / username minimal 3 karakter.', 'error')
+                return redirect(url_for('pengaturan') + '#akun')
+            if '@' not in new_email or '.' not in new_email:
+                flash('Format email tidak valid.', 'error')
+                return redirect(url_for('pengaturan') + '#akun')
+
+            dup_name = User.query.filter(
+                User.id != current_user.id,
+                db.func.lower(User.username) == new_name.lower()
+            ).first()
+            if dup_name:
+                flash('Nama lengkap / username sudah digunakan akun lain.', 'error')
+                return redirect(url_for('pengaturan') + '#akun')
+
+            dup_email = User.query.filter(
+                User.id != current_user.id,
+                db.func.lower(User.email) == new_email
+            ).first()
+            if dup_email:
+                flash('Email sudah digunakan akun lain.', 'error')
+                return redirect(url_for('pengaturan') + '#akun')
+
+            file = request.files.get('avatar')
+            if file and file.filename:
+                safe_name = secure_filename(file.filename)
+                ext = os.path.splitext(safe_name)[1].lower()
+                if ext not in ALLOWED_AVATAR_EXT:
+                    flash('Format foto profil harus PNG, JPG, JPEG, atau WEBP.', 'error')
+                    return redirect(url_for('pengaturan') + '#akun')
+
+                file.seek(0, os.SEEK_END)
+                size_bytes = file.tell()
+                file.seek(0)
+                if size_bytes > 2 * 1024 * 1024:
+                    flash('Ukuran foto profil maksimal 2 MB.', 'error')
+                    return redirect(url_for('pengaturan') + '#akun')
+
+                if current_user.avatar_filename:
+                    old_path = os.path.join(AVATAR_DIR, current_user.avatar_filename)
+                    if os.path.exists(old_path):
+                        try:
+                            os.remove(old_path)
+                        except OSError:
+                            pass
+
+                fname = f"user_{current_user.id}_{int(time.time())}{ext}"
+                file.save(os.path.join(AVATAR_DIR, fname))
+                current_user.avatar_filename = fname
+
+            current_user.full_name = new_name
+            current_user.username = new_name
+            current_user.email = new_email
+            db.session.commit()
+            flash('Profil akun berhasil diperbarui.', 'success')
+            return redirect(url_for('pengaturan') + '#akun')
+
+        if action == 'remove_avatar':
+            if current_user.avatar_filename:
+                old_path = os.path.join(AVATAR_DIR, current_user.avatar_filename)
+                if os.path.exists(old_path):
+                    try:
+                        os.remove(old_path)
+                    except OSError:
+                        pass
+                current_user.avatar_filename = None
+                db.session.commit()
+                flash('Foto profil dihapus, kembali ke inisial.', 'success')
+            return redirect(url_for('pengaturan') + '#akun')
+
+        if action == 'password':
+            curr_pw = request.form.get('current_password', '')
+            new_pw = request.form.get('new_password', '')
+            conf_pw = request.form.get('confirm_password', '')
+
+            if not curr_pw or not current_user.check_password(curr_pw):
+                flash('Password saat ini salah.', 'password_error')
+                return redirect(url_for('pengaturan') + '#keamanan')
+            if len(new_pw) < 6:
+                flash('Password baru minimal 6 karakter.', 'password_error')
+                return redirect(url_for('pengaturan') + '#keamanan')
+            if new_pw != conf_pw:
+                flash('Konfirmasi password baru tidak cocok.', 'password_error')
+                return redirect(url_for('pengaturan') + '#keamanan')
+            if new_pw == curr_pw:
+                flash('Password baru harus berbeda dari password saat ini.', 'password_error')
+                return redirect(url_for('pengaturan') + '#keamanan')
+
+            current_user.set_password(new_pw)
+            db.session.commit()
+            flash('Password berhasil diganti.', 'password_success')
+            return redirect(url_for('pengaturan') + '#keamanan')
+
+    return render_template(
+        'pengaturan.html',
+        user=current_user,
+        waktu_sekarang=format_waktu_asli(),
+    )
 
 
 @app.route('/kejadian/<path:filename>')
