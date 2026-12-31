@@ -3,7 +3,8 @@ import os
 import sys
 import subprocess
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
+from urllib.parse import quote
 from flask import (
     Flask, render_template, Response, request,
     redirect, url_for, flash, jsonify, send_from_directory
@@ -13,10 +14,9 @@ from flask_login import (
     LoginManager, UserMixin, login_user,
     login_required, logout_user, current_user
 )
+from werkzeug.security import generate_password_hash, check_password_hash
 import numpy as np
 from flask.json.provider import DefaultJSONProvider
-
-from urllib.parse import quote
 
 CCTV_USER = quote("ikalutfianir@gmail.com", safe="")
 CCTV_PASS = quote("Ika*2025", safe="")
@@ -48,6 +48,7 @@ def resolve_youtube_stream_url(watch_url: str, fallback: str = "") -> str:
         print("[YT-DLP ERROR]", e)
         return fallback
 
+
 WEB_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.abspath(os.path.join(WEB_DIR, ".."))
 if ROOT_DIR not in sys.path:
@@ -58,9 +59,11 @@ os.chdir(ROOT_DIR)
 from deteksi_tas_yolov26 import DetectionService, SAVE_DIR, LOG_PATH
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'kunci-rahasia-skripsi-ta'
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'kunci-rahasia-skripsi-ta')
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(WEB_DIR, 'instance', 'database.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['REMEMBER_COOKIE_DURATION'] = timedelta(days=7)
+app.config['REMEMBER_COOKIE_NAME'] = 'pantau_tas_remember_v3'
 
 
 class NumpyJSONProvider(DefaultJSONProvider):
@@ -117,17 +120,30 @@ DAILY_RECAP = {
 
 SESSION_CASES = {
     "date": datetime.now().strftime("%Y-%m-%d"),
-    "cases": {},       # key unik: f"{cam_num}:{bag_code}" -> dict info kasus ABANDONED
+    "cases": {},       # key unik: f"{cam_num}:{bag_code}:{state}" -> dict info kasus
     "order": [],       # urutan kemunculan kasus (terbaru di depan saat dibalik)
     "hourly": {h: 0 for h in [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]},
 }
 
 
+def _normalize_display_name(raw_name: str) -> str:
+    return " ".join((raw_name or "").replace("@", " ").strip().split())
+
+
 class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(100), unique=True, nullable=False)
-    password = db.Column(db.String(100), nullable=False)
-    role = db.Column(db.String(20), nullable=False)
+    full_name = db.Column(db.String(120), nullable=False)
+    username = db.Column(db.String(120), unique=True, nullable=False)
+    email = db.Column(db.String(120), unique=True, nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    role = db.Column(db.String(20), nullable=False, default='satpam')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def set_password(self, raw_password: str):
+        self.password_hash = generate_password_hash(raw_password)
+
+    def check_password(self, raw_password: str) -> bool:
+        return check_password_hash(self.password_hash, raw_password)
 
 
 @login_manager.user_loader
@@ -137,10 +153,24 @@ def load_user(user_id):
 
 with app.app_context():
     os.makedirs(os.path.join(WEB_DIR, 'instance'), exist_ok=True)
+    inspector = db.inspect(db.engine)
+    if inspector.has_table('user'):
+        cols = [c['name'] for c in inspector.get_columns('user')]
+        if 'password_hash' not in cols or 'full_name' not in cols or 'email' not in cols:
+            db.session.execute(db.text('DROP TABLE user'))
+            db.session.commit()
+
     db.create_all()
-    if not User.query.filter_by(username='admin').first():
-        db.session.add(User(username='admin', password='123', role='admin'))
-        db.session.add(User(username='satpam', password='123', role='satpam'))
+
+    if not User.query.filter(db.func.lower(User.email) == 'satpam@kampus.ac.id').first():
+        satpam_user = User(
+            full_name='Petugas Satpam',
+            username='Petugas Satpam',
+            email='satpam@kampus.ac.id',
+            role='satpam',
+        )
+        satpam_user.set_password('satpam123')
+        db.session.add(satpam_user)
         db.session.commit()
 
 
@@ -173,7 +203,6 @@ def _update_daily_recap(cam1_raw, cam2_raw):
     c2_p = int(cam2_raw.get("total_persons_seen") or cam2_raw.get("person_count") or 0)
     c2_b = int(cam2_raw.get("total_bags_seen") or cam2_raw.get("bag_count") or 0)
 
-    # Jika DetectionService sudah menyimpan total kumulatif, pakai langsung; jika per-frame, akumulasi kenaikan
     if "total_persons_seen" in cam1_raw or "total_persons_seen" in cam2_raw:
         DAILY_RECAP["person_total"] = c1_p + c2_p
     else:
@@ -221,17 +250,6 @@ def _normalize_case_status(raw_status):
     if s in ("alarm palsu", "false_alarm", "false alarm"):
         return "Alarm palsu"
     return "Baru"
-
-
-def _extract_jam_wib(waktu_str):
-    if not waktu_str:
-        return None
-    for token in str(waktu_str).split():
-        if ":" in token:
-            parts = token.split(":")
-            if parts[0].isdigit():
-                return int(parts[0])
-    return None
 
 
 def _format_camera_block(cam_num, st):
@@ -303,6 +321,7 @@ def build_live_summary(start_if_needed=False):
         "active_cases": active_cases,
     }
 
+
 TRACKED_HISTORY_STATES = {"TEMP_UNATTENDED", "SUSPICIOUS", "ABANDONED"}
 
 
@@ -342,13 +361,11 @@ def _sync_session_abandoned_cases(cam1_raw, cam2_raw):
             if not bag_code or state not in TRACKED_HISTORY_STATES:
                 continue
 
-            # Key unik per kamera + id_tas + status agar 1 transisi status = 1 baris & 1 screenshot
             case_key = f"{cam_num}:{bag_code}:{state}"
             snap_img = b.get("snapshot") or alerts_by_key.get((bag_code, state)) or _find_abandoned_snapshot(bag_code)
             dur_s = int(round(float(b.get("duration_s") or 0)))
 
             if case_key not in SESSION_CASES["cases"]:
-                # Wariskan status penanganan jika bag_code yang sama sudah ditangani sebelumnya
                 inherited_penanganan = "Baru"
                 inherited_step = 1
                 inherited_catatan = ""
@@ -399,6 +416,7 @@ def _sync_session_abandoned_cases(cam1_raw, cam2_raw):
                 if item.get("penanganan") in ("Baru", "Sedang ditangani"):
                     item["duration_s"] = max(int(item.get("duration_s") or 0), dur_s)
 
+
 def build_dashboard_data(start_if_needed=False):
     if start_if_needed:
         ensure_detectors_started()
@@ -424,7 +442,6 @@ def build_dashboard_data(start_if_needed=False):
     alarm_palsu = sum(1 for c in formatted_logs if c["status"] == "Alarm palsu")
     total_kejadian_hari_ini = len(formatted_logs)
 
-    # Banner alert merah muncul jika ada kasus ABANDONED berstatus 'Baru' atau 'Sedang ditangani'
     banner_alert = None
     unhandled_or_active = [c for c in formatted_logs if c["status"] in ("Baru", "Sedang ditangani")]
     if unhandled_or_active:
@@ -469,22 +486,115 @@ def generate_frames(cam_id=1):
     while True:
         frame_bytes = det.get_frame()
         if frame_bytes is not None:
-            yield (b'--frame\r\n'
-                   b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+            yield (
+                b'--frame\r\n'
+                b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n'
+            )
         time.sleep(0.05)
 
 
 @app.route('/', methods=['GET', 'POST'])
+@app.route('/login', methods=['GET', 'POST'])
 def login():
+    if current_user.is_authenticated:
+        return redirect(url_for('dashboard'))
+
+    active_tab = request.args.get('tab', 'login')
+
     if request.method == 'POST':
-        username = request.form.get('username', '').strip()
-        password = request.form.get('password', '').strip()
-        user = User.query.filter_by(username=username, password=password).first()
-        if user:
-            login_user(user)
-            return redirect(url_for('dashboard'))
-        flash('Username atau Password salah!')
-    return render_template('login.html')
+        identifier = request.form.get('username', '').strip()
+        password = request.form.get('password', '')
+        remember = request.form.get('remember') == 'on'
+
+        if not identifier or not password:
+            flash('Nama lengkap / username atau email dan password wajib diisi.', 'error')
+            return render_template('login.html', active_tab='login')
+
+        id_norm = _normalize_display_name(identifier).lower()
+        id_email = identifier.lower()
+
+        user = User.query.filter(
+            (db.func.lower(User.username) == id_norm)
+            | (db.func.lower(User.full_name) == id_norm)
+            | (db.func.lower(User.email) == id_email)
+        ).first()
+
+        if not user or not user.check_password(password):
+            flash('Nama lengkap / username, email, atau password salah.', 'error')
+            return render_template('login.html', active_tab='login')
+
+        login_user(user, remember=remember)
+        next_page = request.args.get('next')
+        if next_page and next_page.startswith('/'):
+            return redirect(next_page)
+        return redirect(url_for('dashboard'))
+
+    return render_template('login.html', active_tab=active_tab)
+
+
+@app.route('/register', methods=['GET', 'POST'])
+def register():
+    if current_user.is_authenticated:
+        return redirect(url_for('dashboard'))
+
+    if request.method == 'GET':
+        return redirect(url_for('login', tab='register'))
+
+    full_name = _normalize_display_name(request.form.get('full_name', ''))
+    email = request.form.get('email', '').strip().lower()
+    password = request.form.get('password', '')
+    confirm_password = request.form.get('confirm_password', '')
+
+    missing = []
+    if not full_name:
+        missing.append('Nama Lengkap')
+    if not email:
+        missing.append('Email')
+    if not password:
+        missing.append('Password')
+    if not confirm_password:
+        missing.append('Konfirmasi Password')
+
+    if missing:
+        flash(f"Field berikut wajib diisi: {', '.join(missing)}.", 'error')
+        return render_template('login.html', active_tab='register', reg_form=request.form)
+
+    if len(full_name) < 3:
+        flash('Nama lengkap / username minimal 3 karakter.', 'error')
+        return render_template('login.html', active_tab='register', reg_form=request.form)
+
+    if '@' not in email or '.' not in email:
+        flash('Format email tidak valid.', 'error')
+        return render_template('login.html', active_tab='register', reg_form=request.form)
+
+    if len(password) < 6:
+        flash('Password minimal 6 karakter.', 'error')
+        return render_template('login.html', active_tab='register', reg_form=request.form)
+
+    if password != confirm_password:
+        flash('Konfirmasi password tidak cocok dengan password.', 'error')
+        return render_template('login.html', active_tab='register', reg_form=request.form)
+
+    if User.query.filter(db.func.lower(User.username) == full_name.lower()).first():
+        flash('Nama lengkap tersebut sudah terdaftar. Silakan gunakan nama lain.', 'error')
+        return render_template('login.html', active_tab='register', reg_form=request.form)
+
+    if User.query.filter(db.func.lower(User.email) == email).first():
+        flash('Email sudah terdaftar. Silakan gunakan email lain atau langsung login.', 'error')
+        return render_template('login.html', active_tab='register', reg_form=request.form)
+
+    new_user = User(
+        full_name=full_name,
+        username=full_name,
+        email=email,
+        role='satpam',
+    )
+    new_user.set_password(password)
+    db.session.add(new_user)
+    db.session.commit()
+
+    flash('Pendaftaran berhasil! Silakan masuk dengan nama lengkap atau email dan password Anda.', 'success')
+    return redirect(url_for('login', tab='login'))
 
 
 @app.route('/dashboard')
@@ -565,6 +675,7 @@ def riwayat():
         waktu_sekarang=format_waktu_asli()
     )
 
+
 def _find_abandoned_snapshot(bag_code):
     save_path = os.path.join(ROOT_DIR, SAVE_DIR)
     if not os.path.exists(save_path):
@@ -597,7 +708,6 @@ def _get_session_case_by_code(bag_code, case_key="", state="", cam_num=None):
     if not bag_code:
         return None
 
-    # Prioritaskan kecocokan bag_code + state + cam_num (jika ada)
     for key in reversed(SESSION_CASES.get("order") or []):
         item = cases.get(key)
         if not item or item.get("id_tas") != bag_code:
@@ -608,12 +718,12 @@ def _get_session_case_by_code(bag_code, case_key="", state="", cam_num=None):
             continue
         return item
 
-    # Jika state spesifik tidak ditemukan, ambil entri terbaru untuk bag_code tersebut
     for key in reversed(SESSION_CASES.get("order") or []):
         item = cases.get(key)
         if item and item.get("id_tas") == bag_code:
             return item
     return None
+
 
 @app.route('/detail-kejadian')
 @app.route('/riwayat/detail')
@@ -651,7 +761,6 @@ def detail_kejadian():
     ]
     latest_log = logs[0] if logs else {}
 
-    # Ambil snapshot sesuai status/kamera kasus aktif terlebih dahulu
     matched_img = (session_case or {}).get("snapshot")
     if not matched_img:
         for cam_num, st in [(1, cam1_raw), (2, cam2_raw)]:
@@ -727,6 +836,7 @@ def pengaturan():
 def serve_kejadian_image(filename):
     return send_from_directory(os.path.join(ROOT_DIR, SAVE_DIR), filename)
 
+
 BUKTI_DIR = os.path.join(ROOT_DIR, SAVE_DIR, "bukti")
 os.makedirs(BUKTI_DIR, exist_ok=True)
 
@@ -752,6 +862,7 @@ def _ensure_case_tracking(case_obj):
                 "foto": None,
             }
         ]
+
 
 @app.route('/logout')
 @login_required
@@ -823,9 +934,9 @@ def api_review():
         saved_foto_url = url_for('serve_bukti_image', filename=fname)
 
     step_by_decision = {
-        'CONFIRMED': 2,    # Mulai tangani / sedang mengamankan tas
-        'RESOLVED': 4,     # Tas dikembalikan ke pemilik & selesai
-        'FALSE_ALARM': 4,  # Ditandai alarm palsu
+        'CONFIRMED': 2,
+        'RESOLVED': 4,
+        'FALSE_ALARM': 4,
     }
     label_by_decision = {
         'CONFIRMED': 'Mulai tangani & amankan tas',
@@ -856,8 +967,7 @@ def api_review():
                 "catatan": catatan or "-",
                 "foto": saved_foto_url,
             })
-            
-                
+
     fieldnames = [
         "waktu_video_s", "id_tas", "jenis", "kejadian",
         "jarak_penjaga_m", "terpisah_2m_s", "terpisah_3m_s",
@@ -872,7 +982,6 @@ def api_review():
                 existing_rows.append({col: r.get(col, "") for col in fieldnames})
 
     updated = False
-    # Cari log terbaru untuk id_tas terkait yang belum final ('Baru' atau 'Sedang ditangani')
     for r in reversed(existing_rows):
         same_bag = (r.get("id_tas") == bag_code) or (bag_code in ("ALL", ""))
         st_now = _normalize_case_status(r.get("kejadian"))

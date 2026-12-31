@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - Pantau Tas</title>
+    <title>Masuk &amp; Daftar - Pantau Tas</title>
     <style>
         * {
             box-sizing: border-box;
@@ -11,38 +11,64 @@
             padding: 0;
         }
 
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #102a43;
-            color: #102a43;
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-        }
-
-        .auth-wrapper {
+        html, body {
             width: 100%;
-            max-width: 1120px;
+            height: 100%;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background: #ffffff;
-            border-radius: 18px;
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
-            display: grid;
-            grid-template-columns: 1.05fr 1fr;
-            overflow: hidden;
-            min-height: 660px;
+            color: #102a43;
         }
 
-        /* ================= PANEL KIRI ================= */
+        .auth-fullscreen {
+            width: 100%;
+            min-height: 100vh;
+            display: grid;
+            grid-template-columns: 1.15fr 0.85fr;
+        }
+
+        /* ================= PANEL KIRI: FULL LAYAR GAMBAR SATPAM ================= */
         .left-panel {
-            background: linear-gradient(160deg, #102a43 0%, #163859 100%);
+            position: relative;
+            min-height: 100vh;
+            overflow: hidden;
+            background: #0b1e30;
             color: #ffffff;
-            padding: 36px 40px;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            border-right: 1px solid rgba(188, 204, 220, 0.15);
+            padding: 36px 42px;
+        }
+
+        .left-panel img.bg-guard {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center 22%;
+            z-index: 0;
+        }
+
+        .left-panel::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(
+                180deg,
+                rgba(11, 30, 48, 0.78) 0%,
+                rgba(16, 42, 67, 0.25) 45%,
+                rgba(11, 30, 48, 0.88) 100%
+            );
+            z-index: 1;
+        }
+
+        .left-content {
+            position: relative;
+            z-index: 2;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
         }
 
         .brand-bar {
@@ -66,7 +92,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 4px 12px rgba(0, 128, 128, 0.4);
+            box-shadow: 0 4px 14px rgba(0, 128, 128, 0.45);
         }
 
         .brand-logo svg {
@@ -76,17 +102,17 @@
         }
 
         .brand-title {
-            font-size: 19px;
+            font-size: 20px;
             font-weight: 700;
             letter-spacing: -0.2px;
             color: #ffffff;
         }
 
         .brand-sub {
-            font-size: 10px;
+            font-size: 10.5px;
             letter-spacing: 1px;
             text-transform: uppercase;
-            color: #bcccdc;
+            color: #d9e2ec;
             margin-top: 2px;
         }
 
@@ -94,11 +120,11 @@
             display: inline-flex;
             align-items: center;
             gap: 7px;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(188, 204, 220, 0.25);
+            background: rgba(16, 42, 67, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.25);
             padding: 6px 12px;
             border-radius: 999px;
-            font-size: 11.5px;
+            font-size: 12px;
             font-weight: 600;
             color: #ffffff;
             white-space: nowrap;
@@ -108,142 +134,58 @@
             width: 8px;
             height: 8px;
             border-radius: 50%;
-            background: #008080;
-            box-shadow: 0 0 0 3px rgba(0, 128, 128, 0.35);
+            background: #2dd4bf;
+            box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.3);
         }
 
-        .hero-copy {
-            margin: 22px 0 16px;
+        .left-bottom {
+            max-width: 560px;
         }
 
-        .hero-copy h1 {
-            font-size: 26px;
+        .left-bottom h1 {
+            font-size: 32px;
             font-weight: 700;
+            line-height: 1.2;
             color: #ffffff;
-            margin-bottom: 8px;
+            margin-bottom: 10px;
         }
 
-        .hero-copy p {
-            font-size: 13.5px;
-            line-height: 1.55;
-            color: #bcccdc;
+        .left-bottom p {
+            font-size: 14.5px;
+            line-height: 1.6;
+            color: #e6ecf2;
+            margin-bottom: 18px;
         }
 
-        .illustration-card {
-            position: relative;
-            border-radius: 14px;
-            overflow: hidden;
-            border: 1px solid rgba(188, 204, 220, 0.25);
-            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
-            background: #0b1e30;
-        }
-
-        .illustration-card img {
-            width: 100%;
-            height: 265px;
-            object-fit: cover;
-            object-position: center 25%;
-            display: block;
-        }
-
-        .illustration-overlay {
-            position: absolute;
-            left: 12px;
-            right: 12px;
-            bottom: 12px;
-            background: rgba(16, 42, 67, 0.88);
-            backdrop-filter: blur(6px);
-            border: 1px solid rgba(188, 204, 220, 0.25);
-            border-radius: 10px;
-            padding: 8px 12px;
+        .left-meta-row {
             display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            font-size: 11.5px;
-        }
-
-        .badge-siaga {
-            background: #008080;
-            color: #ffffff;
-            font-weight: 700;
-            font-size: 10px;
-            padding: 3px 8px;
-            border-radius: 5px;
-            letter-spacing: 0.4px;
-            white-space: nowrap;
-        }
-
-        .overlay-text {
-            color: #ffffff;
-            font-weight: 500;
-            flex: 1;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .badge-247 {
-            color: #bcccdc;
-            font-weight: 700;
-            font-size: 11px;
-            white-space: nowrap;
-        }
-
-        .feature-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 12px;
-            margin-top: 18px;
-        }
-
-        .feature-item {
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(188, 204, 220, 0.2);
-            border-radius: 11px;
-            padding: 12px 14px;
-            display: flex;
-            align-items: center;
+            flex-wrap: wrap;
             gap: 10px;
+            font-size: 12px;
+            color: #d9e2ec;
         }
 
-        .feature-icon {
-            width: 34px;
-            height: 34px;
+        .left-meta-chip {
+            background: rgba(16, 42, 67, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 6px 12px;
             border-radius: 8px;
-            background: rgba(0, 128, 128, 0.22);
-            border: 1px solid rgba(0, 128, 128, 0.5);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
         }
 
-        .feature-icon svg {
-            width: 17px;
-            height: 17px;
-            stroke: #ffffff;
-        }
-
-        .feature-title {
-            font-size: 12.5px;
-            font-weight: 700;
-            color: #ffffff;
-        }
-
-        .feature-desc {
-            font-size: 11px;
-            color: #829ab1;
-            margin-top: 2px;
-        }
-
-        /* ================= PANEL KANAN ================= */
+        /* ================= PANEL KANAN: FULL LAYAR FORM ================= */
         .right-panel {
             background: #ffffff;
-            padding: 34px 44px;
+            min-height: 100vh;
+            padding: 40px 56px;
             display: flex;
             flex-direction: column;
             justify-content: center;
+        }
+
+        .right-inner {
+            width: 100%;
+            max-width: 440px;
+            margin: 0 auto;
         }
 
         .tab-switcher {
@@ -253,7 +195,8 @@
             border: 1px solid #bcccdc;
             border-radius: 10px;
             padding: 4px;
-            margin-bottom: 20px;
+            margin-bottom: 22px;
+            gap: 4px;
         }
 
         .tab-btn {
@@ -262,7 +205,10 @@
             font-size: 13px;
             font-weight: 600;
             border-radius: 7px;
-            text-decoration: none;
+            border: none;
+            background: transparent;
+            color: #627d98;
+            cursor: pointer;
             transition: all 0.2s ease;
         }
 
@@ -272,33 +218,46 @@
             box-shadow: 0 2px 6px rgba(16, 42, 67, 0.1);
         }
 
-        .tab-btn.inactive {
-            color: #627d98;
-            cursor: default;
+        .tab-pane {
+            display: none;
+        }
+
+        .tab-pane.active {
+            display: block;
         }
 
         .form-header h2 {
             color: #102a43;
-            font-size: 22px;
+            font-size: 24px;
             font-weight: 700;
-            margin-bottom: 4px;
+            margin-bottom: 5px;
         }
 
         .form-header p {
             color: #627d98;
-            font-size: 13px;
+            font-size: 13.5px;
             margin-bottom: 16px;
+            line-height: 1.5;
         }
 
-        .error {
-            color: #c53030;
-            font-size: 13px;
+        .alert {
+            font-size: 12.5px;
             margin-bottom: 14px;
+            padding: 10px 12px;
+            border-radius: 7px;
+            line-height: 1.45;
+        }
+
+        .alert-error {
+            color: #c53030;
             background: #ffe3e3;
             border: 1px solid #feb2b2;
-            padding: 10px 12px;
-            border-radius: 6px;
-            text-align: left;
+        }
+
+        .alert-success {
+            color: #065f46;
+            background: #d1fae5;
+            border: 1px solid #6ee7b7;
         }
 
         .field-label {
@@ -308,7 +267,7 @@
             font-size: 12.5px;
             font-weight: 600;
             color: #102a43;
-            margin-bottom: 6px;
+            margin-bottom: 5px;
         }
 
         .field-label a {
@@ -322,43 +281,16 @@
             color: #006666;
         }
 
-        .role-selector {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin-bottom: 14px;
-        }
-
-        .role-option {
-            border: 1.5px solid #bcccdc;
-            border-radius: 8px;
-            padding: 9px 12px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 13px;
-            font-weight: 600;
+        .field-note {
+            font-size: 11.5px;
             color: #627d98;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-
-        .role-option input[type="radio"] {
-            accent-color: #008080;
-            width: 15px;
-            height: 15px;
-            margin: 0;
-        }
-
-        .role-option.selected {
-            border-color: #008080;
-            background: rgba(0, 128, 128, 0.06);
-            color: #102a43;
+            margin: -5px 0 12px;
+            line-height: 1.4;
         }
 
         .input-group {
             position: relative;
-            margin-bottom: 13px;
+            margin-bottom: 12px;
         }
 
         .input-group svg.left-icon {
@@ -366,15 +298,15 @@
             left: 12px;
             top: 50%;
             transform: translateY(-50%);
-            width: 17px;
-            height: 17px;
+            width: 16px;
+            height: 16px;
             stroke: #829ab1;
             pointer-events: none;
         }
 
         .input-group input {
             width: 100%;
-            padding: 10px 38px 10px 38px;
+            padding: 10.5px 38px 10.5px 38px;
             border: 1px solid #bcccdc;
             border-radius: 8px;
             font-size: 14px;
@@ -394,7 +326,7 @@
 
         .toggle-pw {
             position: absolute;
-            right: 11px;
+            right: 10px;
             top: 50%;
             transform: translateY(-50%);
             background: none;
@@ -416,62 +348,13 @@
             gap: 8px;
             font-size: 12.5px;
             color: #627d98;
-            margin-bottom: 14px;
+            margin: 4px 0 16px;
         }
 
         .remember-row input[type="checkbox"] {
             accent-color: #008080;
             width: 15px;
             height: 15px;
-        }
-
-        /* ================= OPSI LOGIN ALTERNATIF (DI BAWAH FORM) ================= */
-        .divider {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin: 14px 0 12px;
-            color: #829ab1;
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.7px;
-            text-transform: uppercase;
-        }
-
-        .divider::before,
-        .divider::after {
-            content: "";
-            flex: 1;
-            height: 1px;
-            background: #bcccdc;
-        }
-
-        .alt-login-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 8px;
-            margin-bottom: 16px;
-        }
-
-        .alt-btn {
-            padding: 9px 10px;
-            background: #ffffff;
-            border: 1px solid #bcccdc;
-            border-radius: 8px;
-            color: #102a43;
-            font-size: 12px;
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            cursor: pointer;
-            transition: background 0.15s ease, border-color 0.15s ease;
-        }
-
-        .alt-btn:hover {
-            background: #f0f4f8;
-            border-color: #008080;
         }
 
         .submit-btn {
@@ -495,55 +378,65 @@
             background: #006666;
         }
 
-        .footer-meta {
-            margin-top: 16px;
+        .switch-hint {
             text-align: center;
-        }
-
-        .footer-text {
             font-size: 12.5px;
             color: #627d98;
-            margin-bottom: 8px;
+            margin-top: 14px;
         }
 
-        .footer-text strong {
+        .switch-hint button {
+            background: none;
+            border: none;
             color: #008080;
+            font-weight: 700;
+            cursor: pointer;
+            padding: 0;
+            font-size: 12.5px;
         }
 
-        .security-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 5px 12px;
-            border: 1px solid #bcccdc;
-            border-radius: 999px;
-            font-size: 11px;
+        .switch-hint button:hover {
+            text-decoration: underline;
+        }
+
+        .footer-meta {
+            margin-top: 22px;
+            text-align: center;
+            font-size: 11.5px;
             color: #829ab1;
-            background: #f8fafc;
         }
 
-        @media (max-width: 900px) {
-            .auth-wrapper {
+        @media (max-width: 960px) {
+            .auth-fullscreen {
                 grid-template-columns: 1fr;
-                max-width: 480px;
             }
             .left-panel {
-                padding: 28px 26px;
+                min-height: 300px;
+                padding: 24px;
+            }
+            .left-bottom h1 {
+                font-size: 24px;
             }
             .right-panel {
-                padding: 28px 26px;
-            }
-            .alt-login-grid {
-                grid-template-columns: 1fr;
+                min-height: auto;
+                padding: 32px 24px 44px;
             }
         }
     </style>
 </head>
 <body>
-    <div class="auth-wrapper">
-        <!-- BAGIAN KIRI: Branding & Ilustrasi -->
-        <div class="left-panel">
-            <div>
+    {% set current_tab = active_tab if active_tab is defined else 'login' %}
+    {% set reg = reg_form if reg_form is defined else {} %}
+
+    <div class="auth-fullscreen">
+        <!-- KIRI FULL LAYAR: Gambar Satpam Memantau -->
+        <section class="left-panel">
+            <img class="bg-guard"
+                 src="{{ url_for('static', filename='3d_cute_modern_isometric_clay_style_digital_illustration_of_a_security_guard.png') }}"
+                 onerror="this.src='/static/3d_cute_modern_isometric_clay_style_digital_illustration_of_a_security_guard.png'"
+                 alt="Petugas Satpam Memantau CCTV Pantau Tas">
+
+            <div class="left-content">
                 <div class="brand-bar">
                     <div class="brand-identity">
                         <div class="brand-logo">
@@ -563,202 +456,205 @@
                     </div>
                 </div>
 
-                <div class="hero-copy">
-                    <h1>Selamat Datang Kembali!</h1>
-                    <p>Sistem monitoring tas tertinggal area kampus dan pemantauan posko keamanan CCTV secara real-time.</p>
-                </div>
-
-                <div class="illustration-card">
-                    <img src="{{ url_for('static', filename='3d_cute_modern_isometric_clay_style_digital_illustration_of_a_security_guard.png') }}"
-                         onerror="this.src='/static/3d_cute_modern_isometric_clay_style_digital_illustration_of_a_security_guard.png'"
-                         alt="Ilustrasi Posko Keamanan Pantau Tas">
-                    <div class="illustration-overlay">
-                        <span class="badge-siaga">POSKO SIAGA</span>
-                        <span class="overlay-text">Deteksi Tas Tanpa Pemilik Aktif</span>
-                        <span class="badge-247">24/7 Shield</span>
+                <div class="left-bottom">
+                    <h1>Posko Keamanan Kampus</h1>
+                    <p>Pemantauan tas tertinggal secara real-time untuk membantu petugas satpam merespons kejadian lebih cepat dan terarsip.</p>
+                    <div class="left-meta-row">
+                        <span class="left-meta-chip">Akses Khusus Petugas Satpam</span>
+                        <span class="left-meta-chip">Password Hash &amp; Audit Log</span>
                     </div>
                 </div>
             </div>
+        </section>
 
-            <div class="feature-grid">
-                <div class="feature-item">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="feature-title">Proteksi Cepat</div>
-                        <div class="feature-desc">Notifikasi otomatis &lt; 5s</div>
-                    </div>
-                </div>
-
-                <div class="feature-item">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="feature-title">Aman Terenkripsi</div>
-                        <div class="feature-desc">Audit log standar IT</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- BAGIAN KANAN: Form Username & Password Dulu -> Opsi Ikon -> Tombol Masuk -->
-        <div class="right-panel">
-            <div class="tab-switcher">
-                <span class="tab-btn active">Masuk (Login)</span>
-                <span class="tab-btn inactive" title="Hubungi Admin untuk pendaftaran">Akses Terdaftar</span>
-            </div>
-
-            <div class="form-header">
-                <h2>Masuk ke Pantau Tas</h2>
-                <p>Masukkan username dan password akun posko keamanan</p>
-            </div>
-
-            {% with messages = get_flashed_messages() %}
-              {% if messages %}
-                <div class="error">{{ messages[0] }}</div>
-              {% endif %}
-            {% endwith %}
-
-            <form method="POST">
-                <div class="field-label"><span>Peran Akses Pengguna</span></div>
-                <div class="role-selector">
-                    <label class="role-option selected" id="role-satpam">
-                        <input type="radio" name="role_ui" value="satpam" checked onchange="selectRole('satpam')">
-                        Petugas Satpam
-                    </label>
-                    <label class="role-option" id="role-admin">
-                        <input type="radio" name="role_ui" value="admin" onchange="selectRole('admin')">
-                        Administrator IT
-                    </label>
-                </div>
-
-                <div class="field-label">
-                    <label for="username">Username</label>
-                </div>
-                <div class="input-group">
-                    <svg class="left-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                        <circle cx="12" cy="7" r="4"/>
-                    </svg>
-                    <input type="text" id="username" name="username" placeholder="Username (admin / satpam)" required>
-                </div>
-
-                <div class="field-label">
-                    <label for="password">Password</label>
-                    <a href="#" onclick="alert('Silakan hubungi Administrator IT kampus untuk reset password.'); return false;">Lupa kata sandi?</a>
-                </div>
-                <div class="input-group">
-                    <svg class="left-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                    </svg>
-                    <input type="password" id="password" name="password" placeholder="Password (123)" required>
-                    <button type="button" class="toggle-pw" onclick="togglePassword()" aria-label="Tampilkan password">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                            <circle cx="12" cy="12" r="3"/>
-                        </svg>
+        <!-- KANAN FULL LAYAR: Form Login & Daftar -->
+        <section class="right-panel">
+            <div class="right-inner">
+                <div class="tab-switcher">
+                    <button type="button" class="tab-btn {{ 'active' if current_tab == 'login' else '' }}" id="tabBtnLogin" onclick="switchTab('login')">
+                        Masuk (Login)
+                    </button>
+                    <button type="button" class="tab-btn {{ 'active' if current_tab == 'register' else '' }}" id="tabBtnRegister" onclick="switchTab('register')">
+                        Daftar Akun
                     </button>
                 </div>
 
-                <label class="remember-row">
-                    <input type="checkbox" name="remember">
-                    Ingat sesi saya di perangkat ini
-                </label>
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                  {% if messages %}
+                    {% for category, msg in messages %}
+                      <div class="alert {{ 'alert-success' if category == 'success' else 'alert-error' }}">
+                        {{ msg }}
+                      </div>
+                    {% endfor %}
+                  {% endif %}
+                {% endwith %}
 
-                <div class="divider">Opsi Login Lainnya</div>
+                <!-- TAB 1: LOGIN -->
+                <div id="paneLogin" class="tab-pane {{ 'active' if current_tab == 'login' else '' }}">
+                    <div class="form-header">
+                        <h2>Masuk Petugas Satpam</h2>
+                        <p>Gunakan nama lengkap (username) atau email yang sudah terdaftar</p>
+                    </div>
 
-                <div class="alt-login-grid">
-                    <button type="button" class="alt-btn" onclick="focusLoginField('email')">
-                        <!-- Ikon Email -->
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#008080" stroke-width="2">
-                            <rect x="2" y="4" width="20" height="16" rx="2"/>
-                            <path d="M22 6l-10 7L2 6"/>
-                        </svg>
-                        Email
-                    </button>
+                    <form method="POST" action="{{ url_for('login') }}">
+                        <div class="field-label">
+                            <label for="login_username">Nama Lengkap atau Email</label>
+                        </div>
+                        <div class="input-group">
+                            <svg class="left-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                                <circle cx="12" cy="7" r="4"/>
+                            </svg>
+                            <input type="text" id="login_username" name="username" autocomplete="username" placeholder="Contoh: Petugas Satpam atau email" required>
+                        </div>
 
-                    <button type="button" class="alt-btn" onclick="focusLoginField('google')">
-                        <!-- Ikon Google -->
-                        <svg width="15" height="15" viewBox="0 0 24 24">
-                            <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.8 5 12 5z"/>
-                            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.7-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.6z"/>
-                            <path fill="#FBBC05" d="M5.3 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.6 7.4C.6 9.4 0 11.6 0 12.5s.6 3.1 1.6 5.1l3.7-2.8z"/>
-                            <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.2 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 20.4 7.4 24 12 24z"/>
-                        </svg>
-                        Google
-                    </button>
+                        <div class="field-label">
+                            <label for="login_password">Password</label>
+                            <a href="#" onclick="alert('Hubungi pengelola sistem untuk reset password menggunakan email terdaftar.'); return false;">Lupa kata sandi?</a>
+                        </div>
+                        <div class="input-group">
+                            <svg class="left-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                            </svg>
+                            <input type="password" id="login_password" name="password" autocomplete="current-password" placeholder="Masukkan password Anda" required>
+                            <button type="button" class="toggle-pw" onclick="togglePassword('login_password')" aria-label="Tampilkan password">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+                            </button>
+                        </div>
 
-                    <button type="button" class="alt-btn" onclick="focusLoginField('sso')">
-                        <!-- Ikon SSO Kampus -->
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#102a43" stroke-width="2">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                        </svg>
-                        SSO
-                    </button>
+                        <label class="remember-row">
+                            <input type="checkbox" name="remember">
+                            Ingat sesi saya di perangkat ini (7 hari)
+                        </label>
+
+                        <button type="submit" class="submit-btn">
+                            Masuk ke Pantau Tas
+                            <span>&rarr;</span>
+                        </button>
+                    </form>
+
+                    <div class="switch-hint">
+                        Belum punya akun? <button type="button" onclick="switchTab('register')">Daftar sekarang</button>
+                    </div>
                 </div>
 
-                <button type="submit" class="submit-btn">
-                    Masuk ke Sistem Pantau Tas
-                    <span>&rarr;</span>
-                </button>
-            </form>
+                <!-- TAB 2: REGISTER -->
+                <div id="paneRegister" class="tab-pane {{ 'active' if current_tab == 'register' else '' }}">
+                    <div class="form-header">
+                        <h2>Daftar Akun Satpam</h2>
+                        <p>Gunakan nama asli/lengkap sebagai username tanpa tanda @</p>
+                    </div>
 
-            <div class="footer-meta">
-                <div class="footer-text">Akses khusus untuk <strong>Satpam</strong> dan <strong>Admin</strong>.</div>
-                <div class="security-badge">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#008080" stroke-width="2">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                    </svg>
+                    <form method="POST" action="{{ url_for('register') }}" onsubmit="return validateRegisterForm();">
+                        <div class="field-label">
+                            <label for="reg_full_name">Nama Lengkap (Username)</label>
+                        </div>
+                        <div class="input-group">
+                            <svg class="left-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                                <circle cx="12" cy="7" r="4"/>
+                            </svg>
+                            <input type="text" id="reg_full_name" name="full_name" autocomplete="name" value="{{ reg.get('full_name', '') }}" placeholder="Nama lengkap asli (tanpa @)" minlength="3" required>
+                        </div>
+
+                        <div class="field-label">
+                            <label for="reg_email">Email</label>
+                        </div>
+                        <div class="input-group">
+                            <svg class="left-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="2" y="4" width="20" height="16" rx="2"/>
+                                <path d="M22 6l-10 7L2 6"/>
+                            </svg>
+                            <input type="email" id="reg_email" name="email" autocomplete="email" value="{{ reg.get('email', '') }}" placeholder="nama@kampus.ac.id" required>
+                        </div>
+                        <div class="field-note">Dipakai untuk identifikasi akun, pemulihan/reset password, dan rekap laporan.</div>
+
+                        <div class="field-label">
+                            <label for="reg_password">Password</label>
+                        </div>
+                        <div class="input-group">
+                            <svg class="left-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                            </svg>
+                            <input type="password" id="reg_password" name="password" autocomplete="new-password" placeholder="Minimal 6 karakter" minlength="6" required>
+                            <button type="button" class="toggle-pw" onclick="togglePassword('reg_password')" aria-label="Tampilkan password">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <div class="field-label">
+                            <label for="reg_confirm">Konfirmasi Password</label>
+                        </div>
+                        <div class="input-group">
+                            <svg class="left-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                            </svg>
+                            <input type="password" id="reg_confirm" name="confirm_password" autocomplete="new-password" placeholder="Ulangi password" minlength="6" required>
+                            <button type="button" class="toggle-pw" onclick="togglePassword('reg_confirm')" aria-label="Tampilkan password">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <button type="submit" class="submit-btn">
+                            Daftar Akun Satpam
+                            <span>&rarr;</span>
+                        </button>
+                    </form>
+
+                    <div class="switch-hint">
+                        Sudah punya akun? <button type="button" onclick="switchTab('login')">Masuk di sini</button>
+                    </div>
+                </div>
+
+                <div class="footer-meta">
                     Sistem Monitoring Tas Tertinggal Area Kampus
                 </div>
             </div>
-        </div>
+        </section>
     </div>
 
     <script>
-        function togglePassword() {
-            const pw = document.getElementById('password');
+        function switchTab(tab) {
+            const isLogin = tab === 'login';
+            document.getElementById('tabBtnLogin').classList.toggle('active', isLogin);
+            document.getElementById('tabBtnRegister').classList.toggle('active', !isLogin);
+            document.getElementById('paneLogin').classList.toggle('active', isLogin);
+            document.getElementById('paneRegister').classList.toggle('active', !isLogin);
+        }
+
+        function togglePassword(inputId) {
+            const pw = document.getElementById(inputId);
+            if (!pw) return;
             pw.type = pw.type === 'password' ? 'text' : 'password';
         }
 
-        function selectRole(role) {
-            const satpamLabel = document.getElementById('role-satpam');
-            const adminLabel = document.getElementById('role-admin');
-            const usernameInput = document.getElementById('username');
+        function validateRegisterForm() {
+            const fullName = document.getElementById('reg_full_name').value.trim();
+            const email = document.getElementById('reg_email').value.trim();
+            const pw = document.getElementById('reg_password').value;
+            const confirmPw = document.getElementById('reg_confirm').value;
 
-            if (role === 'satpam') {
-                satpamLabel.classList.add('selected');
-                adminLabel.classList.remove('selected');
-                if (!usernameInput.value || usernameInput.value === 'admin') {
-                    usernameInput.placeholder = 'Username (satpam)';
-                }
-            } else {
-                adminLabel.classList.add('selected');
-                satpamLabel.classList.remove('selected');
-                if (!usernameInput.value || usernameInput.value === 'satpam') {
-                    usernameInput.placeholder = 'Username (admin)';
-                }
+            if (!fullName || !email || !pw || !confirmPw) {
+                alert('Nama lengkap, email, password, dan konfirmasi password wajib diisi.');
+                return false;
             }
-        }
-
-        function focusLoginField(mode) {
-            const usernameInput = document.getElementById('username');
-            if (mode === 'email') {
-                usernameInput.placeholder = 'Masukkan email kampus (contoh: satpam@kampus.ac.id)';
-            } else if (mode === 'google') {
-                usernameInput.placeholder = 'Akun Google Kampus';
-            } else {
-                usernameInput.placeholder = 'NIP / Username SSO Kampus';
+            if (pw !== confirmPw) {
+                alert('Konfirmasi password tidak cocok dengan password.');
+                return false;
             }
-            usernameInput.focus();
+            return true;
         }
     </script>
 </body>
