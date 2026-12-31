@@ -855,12 +855,6 @@ def detail_kejadian():
     )
 
 
-@app.route('/kamera')
-@login_required
-def kamera():
-    summary = build_live_summary(start_if_needed=True)
-    return render_template('live_monitoring.html', user=current_user, summary=summary, waktu_sekarang=summary["waktu_sekarang"])
-
 
 @app.route('/pengaturan', methods=['GET', 'POST'])
 @login_required
